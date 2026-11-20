@@ -1,0 +1,85 @@
+@startuml SD13_Manage_Service_Incidents
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD13 | Manage Service Incidents
+caption US14 | FR31-FR32
+actor "Operator" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Service" as S #E0F3E9
+database "Logical Data Store" as D #F0E6FA
+
+A -> UI: Open reported incident
+UI -> S: Get affected resources, Users and current status
+S -> D: Read incident record
+D --> S: Incident details
+S --> UI: Incident details
+UI --> A: Display incident
+loop Until valid update is saved or Operator exits
+ A -> UI: Classify incident; record progress or resolution outcome
+ UI -> S: Validate proposed status and classification
+ alt Invalid update
+  S --> UI: Identify problem; request correction
+ else Valid update
+  S -> D: Save progress / status and outcome when available
+  D --> S: Saved incident
+  opt Relevant status or resolution change
+   S -> S: Generate notifications for affected Users (US06)
+   S -> D: Store addressed incident notifications
+   D --> S: Notifications recorded
+  end
+  S --> UI: Saved status and outcome
+ end
+ UI --> A: Display result
+end
+@enduml

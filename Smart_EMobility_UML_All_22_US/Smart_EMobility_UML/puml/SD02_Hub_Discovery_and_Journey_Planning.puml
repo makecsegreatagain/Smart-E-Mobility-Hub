@@ -1,0 +1,98 @@
+@startuml SD02_Hub_Discovery_and_Journey_Planning
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD02 | Hub Discovery and Journey Planning
+caption US02 + US03 | FR04-FR08
+actor "User" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Service" as S #E0F3E9
+database "Logical Data Store" as D #F0E6FA
+note over A, UI: User can access search and provide journey inputs; searching does not reserve resources.
+
+opt User searches Hubs and resources (US02)
+ A -> UI: Enter location and required services
+ UI -> S: Search Hubs and resource status
+ S -> D: Query operating status and availability
+ D --> S: Matching Hubs and resources
+ S --> UI: Results, including an empty result if none match
+ UI --> A: Show Hub status, vehicles, parking and chargers
+ opt User selects a Hub and filters vehicles
+  A -> UI: Filter by type, battery or estimated range
+  UI -> S: Find suitable vehicles
+  S -> D: Query available vehicles
+  D --> S: Matching vehicles or empty result
+  S --> UI: Vehicle, battery and range results
+  UI --> A: Display results; allow criteria revision
+ end
+end
+opt User plans a journey (US03; discovery is not required)
+ loop Until a plan is selected or planning is abandoned
+  A -> UI: Enter or revise origin, destination and vehicle data
+  UI -> S: Estimate journey and check services
+  S -> D: Read relevant Hub services and resources
+  D --> S: Current availability and battery data
+  S -> S: Estimate distance, duration and energy
+  alt Feasible plan exists
+   S --> UI: Feasible routes and service stops with estimates
+   UI --> A: Show routes
+   A -> UI: Select a route or revise journey
+   UI --> A: Display selected plan, or continue revision
+  else Resource unavailable or unsuitable
+   S -> S: Search feasible alternative vehicles or Hubs
+   S --> UI: Alternatives, or limiting condition if none
+   UI --> A: Choose an alternative or revise trip
+  end
+ end
+end
+@enduml

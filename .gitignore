@@ -1,0 +1,12 @@
+data/
+.aws/
+.codex/
+.agents/
+.build-slides/
+archive/
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+report/main.pdf

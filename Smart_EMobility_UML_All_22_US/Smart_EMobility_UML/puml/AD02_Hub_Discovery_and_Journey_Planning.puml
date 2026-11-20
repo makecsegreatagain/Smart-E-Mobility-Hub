@@ -1,0 +1,91 @@
+@startuml AD02_Hub_Discovery_and_Journey_Planning
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD02 | Hub Discovery and Journey Planning
+caption US02 + US03 | FR04-FR08
+|User|
+start
+if (Search Hubs first?) then (yes)
+ repeat
+  :Enter location and required services;
+  |System|
+  :Find matching Hubs; show service status,\nvehicles, parking and chargers;
+  |User|
+  if (Filter vehicles at a selected Hub?) then (yes)
+   :Choose type, battery or range criteria;
+   |System|
+   :Display matching vehicles or empty result;
+  endif
+  |User|
+ repeat while (Revise search criteria?) is (yes) not (no)
+endif
+if (Plan a journey?) then (yes)
+ repeat
+  :Enter or revise origin, destination\nand available vehicle / battery data;
+  |System|
+  :Estimate distance, duration and energy;\ncheck relevant Hub services;
+  if (Feasible plan exists?) then (yes)
+   :Show feasible routes and service stops;
+   |User|
+   :Select a route or choose to revise;
+   |System|
+   :Display selected plan when chosen;
+  else (no)
+   :Suggest feasible alternative vehicles or Hubs;\notherwise identify the limiting condition;
+   |User|
+   :Choose an alternative, revise trip or exit;
+  endif
+  |User|
+ repeat while (Recalculate journey?) is (yes) not (no)
+endif
+stop
+@enduml

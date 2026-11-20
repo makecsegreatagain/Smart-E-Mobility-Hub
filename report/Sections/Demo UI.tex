@@ -1,0 +1,81 @@
+\section{Demonstration User Interface}
+\label{sec:demonstration-ui}
+
+This section describes the implemented web prototype and its main screens. The interface is organized around the User and Operator workflows defined in the functional requirements. It uses a repeatable sample dataset; the map, route estimates, utilization figures, and operational events are illustrative rather than live service data.
+
+\subsection{Layout and Navigation}
+
+The prototype uses a single-page workspace layout. A persistent left sidebar groups navigation by role. A top bar identifies the active screen, provides the role-view switch, and exposes the notification control and sample account. The main content area uses cards for summaries, tables for records, forms for data entry, and modal dialogs for actions that need confirmation. Short status messages appear in a toast region after an action succeeds or fails.
+
+The role-view switch changes the visible workspace and its navigation so the two sets of functions can be demonstrated from one sample account. It is explicitly a presentation control; it does not authenticate a person or enforce server-side access control.
+
+\subsection{User Workspace}
+
+\subsubsection*{Overview and resource discovery}
+The Overview shows vehicle, parking, and charger availability along with the next sample reservation. Nearby Hubs are shown with a location, operating status, and vehicle or parking counts. Quick actions lead to vehicle booking, charging, and journey planning. The Mobility Hubs screen presents the same Hub set as resource cards and provides a text search over Hub names and locations plus a filter for parking, charging, or vehicle-rental service availability. Suspended Hubs and restricted services are reflected in discovery results.
+
+The Find a Vehicle screen presents sample vehicles with type, Hub, battery percentage, estimated range, hourly tariff, and availability. Users can filter by vehicle type, minimum battery, or range, search by Hub or vehicle, and sort by proximity, battery, or range. Selecting an available vehicle opens a reservation dialog containing the pickup Hub, return Hub, pickup time, estimated distance, rental period, and simulated cost. The prototype checks the selected vehicle's range, Hub restrictions, return parking, and overlapping bookings before confirming.
+
+\subsubsection*{Journey and reservations}
+The Journey Planner accepts an origin, destination, departure time, and vehicle preference. It displays a schematic route and sample distance, travel time, and battery requirement, with alternative Hub or charging suggestions when relevant. The route display is an estimate for demonstration and is not connected to a live map or routing provider.
+
+My Reservations lists current and previous vehicle, parking, and charging records with their Hub, time interval, and status. Eligible reservations can be managed or cancelled. Vehicle pickup and return actions check the reservation window and the destination Hub's parking availability. An unclaimed vehicle reservation expires 15 minutes after its scheduled pickup; the browser demo checks for expiry on load and once per minute while open. Rental extension presents an additional period and simulated charge, then checks for an overlapping booking before saving the change.
+
+The Reserve Parking screen accepts a Hub, vehicle or plate, and start/end times. It shows sample parking availability, rejects invalid intervals or restricted/full Hubs, and checks for overlapping bookings before confirming. The Charging screen shows sample charging-point status and the user's current session. A charging request captures the vehicle, connector type, Hub, start time, duration, and whether a parking space is also required; compatibility, availability, time conflicts, and the estimated energy cost are checked before the request is recorded.
+
+\subsubsection*{Support and profile}
+Users can submit an incident with a title, Hub, and description, then follow its status and recorded outcome in My Incident Reports. The Notifications screen lists reservation confirmations and service or incident updates and supports marking notifications as read. My Account exposes the sample contact details and mobility preference for editing within the prototype.
+
+\subsection{Operator Workspace}
+
+\subsubsection*{Monitoring and incident response}
+The Network Monitor presents sample network availability, vehicles in service, parking occupancy, open incidents, and a Hub resource table. Operational alerts identify capacity pressure, unavailable charging points, or vehicle shortages. Usage Statistics provides summary measures and demand charts with Hub and reporting-period controls; values and estimates are derived from the demonstration dataset.
+
+The Alerts and Incidents screen lists priority, description, Hub, time, and status. An Operator can classify an item, change its status, and record the resolution outcome. User-submitted reports appear in the same incident workflow so that the sample record can be reviewed from both role views. The prototype adds in-system notifications when an incident is resolved.
+
+\subsubsection*{Hub and service operations}
+Hub and Service Management lists each Hub's configured vehicle, parking, and charger capacity alongside its operating and service status. Operators can add a Hub, edit its location, suspend or restrict the Hub, or restrict a single service. A service change reports how many confirmed sample reservations are associated with that Hub. The screen also supports review and approval or rejection of vehicle-transfer proposals, with source stock and destination capacity checks.
+
+Tariff Settings records prototype rental, parking, and charging prices with an effective date. Service Notices supports creating, editing, publishing, and withdrawing a notice addressed to a Hub or its users. Previously created sample bookings retain their stored tariff values when the current tariff changes.
+
+\subsubsection*{Charging and decision support}
+Smart Charging Schedule displays vehicle battery level, next-use deadline, connector, priority, and assigned time slot. Allocate Slots orders requests by battery level and next-use deadline, assigns compatible chargers, and blocks confirmed charging reservations and overlapping schedule slots. Operators can also move a session to a slot without a confirmed reservation. Charging Operations lists session state and supports confirming a connection, starting a session, stopping it, or recording an interruption.
+
+What-if Simulation offers sample scenarios for demand surges, congestion, low battery, vehicle failure, Hub outage, and charging-point outage. Each run reads the current sample Hub snapshot, applies a deterministic scenario projection, and shows baseline and projected utilization, available resources, and a rule-based coordination recommendation. Projection runs on copied data and does not write to the stored operational sample state; it is not a telemetry-driven forecast.
+
+\subsection{Interaction, Accessibility, and Prototype Boundaries}
+
+Forms validate required values and time ranges before submission. Reservation dialogs show the selected resource, Hub, time, and estimated prototype cost; completion and failure messages identify the result and, where possible, a next step. Status and priority use text in addition to color. Navigation, forms, and dialogs expose keyboard focus, and modal dialogs keep focus within the dialog until they close. At narrow screen widths the navigation becomes a menu, content cards stack, and wide tables scroll in their own container; the target minimum viewport is 360 pixels.
+
+The interface can use browser local storage when opened directly, or the simple local Node.js state API when served by the project backend. In temporary public-preview mode the server keeps edits in memory. Reservation expiry runs in the browser and is not a server-side background worker. Neither mode provides production accounts or authorization. Sample personal details are fictional, and the prototype does not connect to physical vehicles, chargers, live routing, payment processing, or IoT sensors.
+
+\subsection{Demonstration Screen Sequence}
+Figures~\ref{fig:demo-screens-user}--\ref{fig:demo-screens-operator} are captures from the runnable prototype and show a short walkthrough from User discovery and booking to Operator monitoring and simulation.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.95\linewidth,height=0.30\textheight,keepaspectratio]{Images/demo-overview.png}\\[-0.1em]
+{\small (1) User overview and available mobility services.}\\[0.45em]
+\includegraphics[width=0.95\linewidth,height=0.30\textheight,keepaspectratio]{Images/demo-find-vehicle.png}\\[-0.1em]
+{\small (2) Vehicle discovery with battery, range, and prototype tariff.}\\[0.2em]
+\caption{User discovery screens from the running demo.}
+\label{fig:demo-screens-user}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.95\linewidth,height=0.30\textheight,keepaspectratio]{Images/demo-booking.png}\\[-0.1em]
+{\small (3) Vehicle booking confirmation with pickup and return Hubs.}\\[0.45em]
+\includegraphics[width=0.95\linewidth,height=0.30\textheight,keepaspectratio]{Images/demo-network.png}\\[-0.1em]
+{\small (4) Operator network monitor and operational alerts.}\\[0.2em]
+\caption{Reservation and Operator monitoring screens from the running demo.}
+\label{fig:demo-screens-operator}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.95\linewidth,height=0.38\textheight,keepaspectratio]{Images/demo-simulation.png}\\[-0.1em]
+{\small (5) Isolated what-if scenario result with a coordination recommendation.}
+\caption{What-if simulation from the running demo.}
+\label{fig:demo-screen-simulation}
+\end{figure}

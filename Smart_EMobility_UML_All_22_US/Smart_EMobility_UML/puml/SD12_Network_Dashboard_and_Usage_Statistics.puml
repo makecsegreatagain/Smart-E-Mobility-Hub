@@ -1,0 +1,98 @@
+@startuml SD12_Network_Dashboard_and_Usage_Statistics
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD12 | Network Dashboard and Usage Statistics
+caption US13 + US15 | FR29-FR30, FR33-FR34
+actor "Operator" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Service" as S #E0F3E9
+database "Logical Data Store" as D #F0E6FA
+
+alt Resource dashboard (US13)
+ A -> UI: Open dashboard or follow an alert
+ UI -> S: Get network overview or selected alert details
+ S -> D: Read Hubs, vehicles, batteries, parking and chargers
+ D --> S: Resource status, utilization, alerts and update times
+ S --> UI: Overview; flag stale or missing values
+ UI --> A: Display status, utilization and alerts
+ opt Operator selects a Hub, resource or alert
+  A -> UI: Select item
+  UI -> S: Get latest item details
+  S -> D: Read latest status and relevant alerts
+  D --> S: Details with timestamps
+  S --> UI: Details; mark stale / missing data
+  UI --> A: Display details
+ end
+else Usage statistics (US15)
+ loop Operator changes Hub or time filters
+  A -> UI: Select Hub and reporting period
+  UI -> S: Retrieve resource usage statistics
+  S -> D: Read vehicle, parking and charging usage
+  D --> S: Usage data and coverage
+  alt Insufficient data
+   S --> UI: Identify missing coverage
+  else Sufficient data
+   S --> UI: Usage statistics by Hub and period
+  end
+  UI --> A: Display statistics or missing coverage
+  opt Demand estimate requested (FR34 optional)
+   A -> UI: Request demand estimate
+   UI -> S: Estimate from available or simulated usage data
+   S -> S: Check input sufficiency and calculate if possible
+   S --> UI: Estimate and data basis, or missing inputs
+   UI --> A: Display result
+  end
+ end
+end
+@enduml

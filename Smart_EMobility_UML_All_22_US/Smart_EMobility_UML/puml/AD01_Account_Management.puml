@@ -1,0 +1,105 @@
+@startuml AD01_Account_Management
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD01 | Account Management
+caption US01 | FR01-FR03
+|User / Operator|
+start
+if (New User registration?) then (yes)
+ repeat
+  :Enter registration information;
+  |System|
+  :Validate registration;
+  if (Valid?) then (yes)
+   :Create a User account;
+  else (no)
+   :Show required corrections;
+  endif
+  |User / Operator|
+ repeat while (Registration needs correction?) is (yes) not (no)
+endif
+repeat
+ :Enter credentials;
+ |System|
+ :Validate account and assigned role;
+ if (Credentials valid?) then (yes)
+  :Establish session and enable\nrole-permitted functions;
+ else (no)
+  :Reject sign-in;
+ endif
+ |User / Operator|
+repeat while (Retry failed sign-in?) is (yes) not (no)
+if (Signed in?) then (yes)
+ :Open account page;
+ |System|
+ :Display permitted account information;
+ |User / Operator|
+ if (Submit changes?) then (yes)
+  repeat
+   :Enter account changes;
+   |System|
+   :Validate assigned role and permitted fields;
+   if (Authorized and valid?) then (yes)
+    :Save permitted changes;
+   else (no)
+    :Deny change and explain restriction or errors;
+   endif
+   |User / Operator|
+  repeat while (Correct rejected changes?) is (yes) not (no)
+ endif
+ if (Sign out?) then (yes)
+  |System|
+  :End session;
+ endif
+endif
+stop
+@enduml

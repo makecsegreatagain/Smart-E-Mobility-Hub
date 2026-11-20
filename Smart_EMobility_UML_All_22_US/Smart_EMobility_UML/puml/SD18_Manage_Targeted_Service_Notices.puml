@@ -1,0 +1,104 @@
+@startuml SD18_Manage_Targeted_Service_Notices
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD18 | Manage Targeted Service Notices
+caption US20 | FR43 (optional)
+actor "Operator" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+control "Notice Service" as S #E0F3E9
+control "Target Scope Resolver" as T #FFF0BE
+database "Notice Store" as D #F0E6FA
+note over A, UI: Operator is signed in and permitted to manage service notices.
+
+alt Withdraw an existing notice
+ A -> UI: Open notice and confirm withdrawal
+ UI -> S: Withdraw selected notice
+ S -> D: Mark notice as Withdrawn
+ D --> S: Withdrawal saved
+ S --> UI: Notice removed from active notices
+ UI --> A: Display withdrawal confirmation
+else Create or update a notice
+ opt Editing an existing notice
+  A -> UI: Open existing notice
+  UI -> S: Load notice for editing
+  S -> D: Read content, target scope and status
+  D --> S: Existing notice
+  S --> UI: Editable notice
+  UI --> A: Display existing values
+ end
+ loop Until content and target scope are valid
+  A -> UI: Enter or edit content; select affected Users or Hubs
+  UI -> S: Validate proposed notice
+  S -> S: Validate notice content
+  S -> T: Validate selected Users or Hubs
+  T --> S: Target scope valid or corrections required
+  alt Invalid content or target scope
+   S --> UI: Identify required corrections
+   UI --> A: Show errors; return to editing
+  else Valid content and target scope
+   S --> UI: Notice preview and selected audience
+   UI --> A: Display preview for review
+  end
+ end
+ opt Operator confirms publication
+  A -> UI: Confirm publication of the reviewed notice
+  UI -> S: Publish new notice or edited version
+  S -> D: Save content, targets and Published status
+  D --> S: Published notice saved
+  S --> UI: Notice available to selected audience
+  UI --> A: Display publication confirmation
+ end
+end
+note over S, D: Active notice queries require Published status and a matching target scope.\nWithdrawal removes active visibility; it does not require deleting the record.
+@enduml

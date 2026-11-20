@@ -1,0 +1,101 @@
+@startuml SD06_Reserve_Vehicle
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD06 | Reserve Vehicle
+caption US07 | FR15-FR17
+actor "User" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Reservation Service" as S #E0F3E9
+control "Resource Coordinator\n(I01)" as R #FFF0BE
+database "Logical Data Store" as D #F0E6FA
+
+A -> UI: Set immediate / scheduled pickup, Hubs and rental period
+UI -> S: Find eligible vehicles for requested interval
+S -> D: Check vehicle, battery and return-Hub eligibility
+D --> S: Eligible options or limiting condition
+alt No suitable option
+ S --> UI: Explain conflict; allow request revision
+ UI --> A: Show issue
+else Suitable option exists
+ S --> UI: Eligible vehicles
+ UI --> A: Show options
+ A -> UI: Select vehicle
+ UI -> S: Request pickup window and simulated quote
+ S -> D: Read applicable tariff and pricing basis
+ D --> S: Applicable terms
+ S --> UI: Pickup window and estimated simulated cost
+ UI --> A: Review quotation
+ opt User confirms quoted terms
+  A -> UI: Confirm reservation
+  UI -> S: Confirm selected vehicle and accepted quotation
+  S -> S: Recheck current quotation terms
+  alt Terms changed
+   S --> UI: Revised estimate; require new User confirmation
+   UI --> A: Review and confirm revised estimate before retry
+  else Quotation remains valid
+   ref over S, R: I01 - recheck and hold the full required resource package
+   alt Full package held
+    S -> D: Save booking, holds and accepted pricing terms
+    D --> S: Booking confirmed
+    S -> S: Generate service confirmation (US06)
+    S --> UI: Booking reference and confirmed terms
+   else Conflict at confirmation
+    R --> S: Conflict; release all new holds; preserve existing commitments
+    S --> UI: Explain issue; allow revision
+   end
+   UI --> A: Display result
+  end
+ end
+end
+@enduml

@@ -1,0 +1,91 @@
+@startuml SD14_Manage_Hubs_and_Services
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD14 | Manage Hubs and Services
+caption US16 | FR35-FR36
+actor "Operator" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Service" as S #E0F3E9
+database "Logical Data Store" as D #F0E6FA
+
+A -> UI: Open selected Hub
+UI -> S: Get current Hub information and services
+S -> D: Read Hub details
+D --> S: Current details
+S --> UI: Hub details
+UI --> A: Display editable information
+alt Change individual service status
+ A -> UI: Select Available, Restricted or Suspended
+ UI -> S: Validate requested service-state change
+ alt Valid and save succeeds
+  S -> D: Save service state and update resource availability together
+  D --> S: Updated state and affected reservations
+  S --> UI: New status and affected reservations for review
+ else Invalid or save failure
+  S --> UI: Explain issue; retain prior service state
+ end
+else Edit Hub information only
+ A -> UI: Submit Hub information changes
+ UI -> S: Validate permitted fields and save
+ alt Valid and save succeeds
+  S -> D: Save Hub information
+  D --> S: Updated Hub details
+  S --> UI: Updated details
+ else Invalid or save failure
+  S --> UI: Explain issue; retain prior details
+ end
+end
+UI --> A: Show result
+note over S, D: Identifying affected reservations does not automatically cancel them.
+@enduml

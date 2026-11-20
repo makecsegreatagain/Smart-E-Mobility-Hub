@@ -1,0 +1,114 @@
+@startuml SD01_Account_Management
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD01 | Account Management
+caption US01 | FR01-FR03
+actor "User / Operator" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Service" as S #E0F3E9
+database "Logical Data Store" as D #F0E6FA
+note over A, UI: Registration is available to Users; Operators use assigned accounts.
+
+opt New User registration
+ A -> UI: Submit registration information
+ UI -> S: Register a User account
+ alt Valid registration data
+  S -> D: Create User account
+  D --> S: Account created
+  S --> UI: Return to sign-in
+ else Invalid registration data
+  S --> UI: Required corrections; no account created
+ end
+ UI --> A: Show registration result
+end
+loop Sign-in attempts until successful or abandoned
+ A -> UI: Enter credentials
+ UI -> S: Authenticate credentials
+ S -> D: Read assigned account and role
+ D --> S: Account information
+ alt Invalid credentials
+  S --> UI: Reject sign-in; allow retry
+ else Valid credentials
+  S -> S: Establish session with assigned role
+  S --> UI: Enable role-permitted functions
+ end
+ UI --> A: Show sign-in result
+end
+opt Account page opened after sign-in
+ A -> UI: View account
+ UI -> S: Get permitted account information
+ S -> D: Read current account
+ D --> S: Account information
+ S --> UI: Account information
+ UI --> A: Display account
+ opt Actor submits changes
+  A -> UI: Submit account changes
+  UI -> S: Validate role and permitted fields
+  alt Authorized and valid
+   S -> D: Save permitted changes
+   D --> S: Saved
+   S --> UI: Updated account
+  else Invalid or outside assigned role
+   S --> UI: Deny change; show corrections or restriction
+  end
+  UI --> A: Display result
+ end
+end
+opt Actor signs out
+ A -> UI: Sign out
+ UI -> S: End session
+ S --> UI: Session ended
+ UI --> A: Show sign-in page
+end
+@enduml

@@ -1,0 +1,3264 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smart E-Mobility Hub | UML Gallery</title>
+<style>body{font:16px system-ui,sans-serif;color:#152b42;background:#eef4fa;margin:0}header,main{max-width:1400px;margin:auto;padding:24px}header{position:sticky;top:0;background:#eef4faf5;z-index:1;border-bottom:2px solid #b8ccdd}h1{margin:0 0 10px}input{padding:12px;width:min(85%,600px);border:2px solid #547690;border-radius:8px;font:inherit}article{background:white;margin:20px 0;padding:24px;border:2px solid #b8ccdd;border-radius:12px}article img{display:block;max-width:100%;max-height:1000px;height:auto;margin:20px auto}a{color:#12548b}nav{display:flex;gap:24px}pre{overflow:auto;padding:16px;background:#f3f7fb;font-size:13px}details{margin-top:16px}small{line-height:1.6} .quick{display:flex;gap:18px;flex-wrap:wrap;padding-top:12px}</style>
+<header><h1>Smart E-Mobility Hub - UML Gallery</h1><p>20 sequence diagrams + 13 activity diagrams | All 22 user stories</p>
+<input id="search" placeholder="Filter by US20, US21, FR43, diagram ID or name" aria-label="Filter diagrams">
+<div class="quick"><a href="#SD18">US20 Sequence</a><a href="#AD12">US20 Activity</a><a href="#SD19">US21 Sequence</a><a href="#AD13">US21 Activity</a><a href="README_VI.md">Vietnamese guide</a><a href="docs/traceability.csv">US / FR mapping</a></div></header>
+<main><article data-search="SD01 | Account Management US01 | FR01-FR03" id="SD01">
+<h2>SD01 | Account Management</h2><p>US01 | FR01-FR03</p>
+<a href="svg/SD01_Account_Management.svg" target="_blank"><img loading="lazy" src="svg/SD01_Account_Management.svg" alt="SD01 | Account Management"></a>
+<nav><a href="puml/SD01_Account_Management.puml" download>PlantUML source</a><a href="png/SD01_Account_Management.png" download>PNG</a><a href="svg/SD01_Account_Management.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD01_Account_Management
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD01 | Account Management
+caption US01 | FR01-FR03
+actor &quot;User / Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+note over A, UI: Registration is available to Users; Operators use assigned accounts.
+
+opt New User registration
+ A -&gt; UI: Submit registration information
+ UI -&gt; S: Register a User account
+ alt Valid registration data
+  S -&gt; D: Create User account
+  D --&gt; S: Account created
+  S --&gt; UI: Return to sign-in
+ else Invalid registration data
+  S --&gt; UI: Required corrections; no account created
+ end
+ UI --&gt; A: Show registration result
+end
+loop Sign-in attempts until successful or abandoned
+ A -&gt; UI: Enter credentials
+ UI -&gt; S: Authenticate credentials
+ S -&gt; D: Read assigned account and role
+ D --&gt; S: Account information
+ alt Invalid credentials
+  S --&gt; UI: Reject sign-in; allow retry
+ else Valid credentials
+  S -&gt; S: Establish session with assigned role
+  S --&gt; UI: Enable role-permitted functions
+ end
+ UI --&gt; A: Show sign-in result
+end
+opt Account page opened after sign-in
+ A -&gt; UI: View account
+ UI -&gt; S: Get permitted account information
+ S -&gt; D: Read current account
+ D --&gt; S: Account information
+ S --&gt; UI: Account information
+ UI --&gt; A: Display account
+ opt Actor submits changes
+  A -&gt; UI: Submit account changes
+  UI -&gt; S: Validate role and permitted fields
+  alt Authorized and valid
+   S -&gt; D: Save permitted changes
+   D --&gt; S: Saved
+   S --&gt; UI: Updated account
+  else Invalid or outside assigned role
+   S --&gt; UI: Deny change; show corrections or restriction
+  end
+  UI --&gt; A: Display result
+ end
+end
+opt Actor signs out
+ A -&gt; UI: Sign out
+ UI -&gt; S: End session
+ S --&gt; UI: Session ended
+ UI --&gt; A: Show sign-in page
+end
+@enduml
+</pre></details></article><article data-search="SD02 | Hub Discovery and Journey Planning US02 / US03 | FR04-FR08" id="SD02">
+<h2>SD02 | Hub Discovery and Journey Planning</h2><p>US02 / US03 | FR04-FR08</p>
+<a href="svg/SD02_Hub_Discovery_and_Journey_Planning.svg" target="_blank"><img loading="lazy" src="svg/SD02_Hub_Discovery_and_Journey_Planning.svg" alt="SD02 | Hub Discovery and Journey Planning"></a>
+<nav><a href="puml/SD02_Hub_Discovery_and_Journey_Planning.puml" download>PlantUML source</a><a href="png/SD02_Hub_Discovery_and_Journey_Planning.png" download>PNG</a><a href="svg/SD02_Hub_Discovery_and_Journey_Planning.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD02_Hub_Discovery_and_Journey_Planning
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD02 | Hub Discovery and Journey Planning
+caption US02 + US03 | FR04-FR08
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+note over A, UI: User can access search and provide journey inputs; searching does not reserve resources.
+
+opt User searches Hubs and resources (US02)
+ A -&gt; UI: Enter location and required services
+ UI -&gt; S: Search Hubs and resource status
+ S -&gt; D: Query operating status and availability
+ D --&gt; S: Matching Hubs and resources
+ S --&gt; UI: Results, including an empty result if none match
+ UI --&gt; A: Show Hub status, vehicles, parking and chargers
+ opt User selects a Hub and filters vehicles
+  A -&gt; UI: Filter by type, battery or estimated range
+  UI -&gt; S: Find suitable vehicles
+  S -&gt; D: Query available vehicles
+  D --&gt; S: Matching vehicles or empty result
+  S --&gt; UI: Vehicle, battery and range results
+  UI --&gt; A: Display results; allow criteria revision
+ end
+end
+opt User plans a journey (US03; discovery is not required)
+ loop Until a plan is selected or planning is abandoned
+  A -&gt; UI: Enter or revise origin, destination and vehicle data
+  UI -&gt; S: Estimate journey and check services
+  S -&gt; D: Read relevant Hub services and resources
+  D --&gt; S: Current availability and battery data
+  S -&gt; S: Estimate distance, duration and energy
+  alt Feasible plan exists
+   S --&gt; UI: Feasible routes and service stops with estimates
+   UI --&gt; A: Show routes
+   A -&gt; UI: Select a route or revise journey
+   UI --&gt; A: Display selected plan, or continue revision
+  else Resource unavailable or unsuitable
+   S -&gt; S: Search feasible alternative vehicles or Hubs
+   S --&gt; UI: Alternatives, or limiting condition if none
+   UI --&gt; A: Choose an alternative or revise trip
+  end
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD03 | Booking History and Cancellation US04 | FR09-FR10" id="SD03">
+<h2>SD03 | Booking History and Cancellation</h2><p>US04 | FR09-FR10</p>
+<a href="svg/SD03_Booking_History_and_Cancellation.svg" target="_blank"><img loading="lazy" src="svg/SD03_Booking_History_and_Cancellation.svg" alt="SD03 | Booking History and Cancellation"></a>
+<nav><a href="puml/SD03_Booking_History_and_Cancellation.puml" download>PlantUML source</a><a href="png/SD03_Booking_History_and_Cancellation.png" download>PNG</a><a href="svg/SD03_Booking_History_and_Cancellation.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD03_Booking_History_and_Cancellation
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD03 | Booking History and Cancellation
+caption US04 | FR09-FR10
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+A -&gt; UI: Open bookings and service history
+UI -&gt; S: List owned current and previous reservations
+S -&gt; D: Read owned reservations and statuses
+D --&gt; S: Reservation list
+S --&gt; UI: Details and current statuses
+UI --&gt; A: Display history
+opt User selects a reservation
+ A -&gt; UI: View reservation details
+ UI --&gt; A: Show details and cancellation option if eligible
+ opt User confirms cancellation
+  A -&gt; UI: Confirm cancellation
+  UI -&gt; S: Cancel selected owned reservation
+  S -&gt; D: Recheck unused status and eligibility
+  D --&gt; S: Current status and resource commitments
+  alt Still eligible and unused
+   S -&gt; D: Mark cancelled and release associated holds together
+   D --&gt; S: Cancellation saved
+   S -&gt; S: Generate booking-change notification (US06)
+   S --&gt; UI: Cancellation confirmation
+  else Used or otherwise ineligible
+   S --&gt; UI: Explain restriction and current status
+  end
+  UI --&gt; A: Display result
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD04 | Report and Track Incident US05 | FR11-FR12" id="SD04">
+<h2>SD04 | Report and Track Incident</h2><p>US05 | FR11-FR12</p>
+<a href="svg/SD04_Report_and_Track_Incident.svg" target="_blank"><img loading="lazy" src="svg/SD04_Report_and_Track_Incident.svg" alt="SD04 | Report and Track Incident"></a>
+<nav><a href="puml/SD04_Report_and_Track_Incident.puml" download>PlantUML source</a><a href="png/SD04_Report_and_Track_Incident.png" download>PNG</a><a href="svg/SD04_Report_and_Track_Incident.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD04_Report_and_Track_Incident
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD04 | Report and Track Incident
+caption US05 | FR11-FR12
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+alt Submit a new incident
+ loop Until report is valid or User exits
+  A -&gt; UI: Identify affected resource; submit description
+  UI -&gt; S: Validate report
+  alt Incomplete or invalid information
+   S --&gt; UI: Identify fields to correct
+   UI --&gt; A: Show corrections
+  else Valid information
+   S -&gt; D: Record incident and initial status
+   D --&gt; S: Incident reference and status
+   S --&gt; UI: Report accepted
+   UI --&gt; A: Show reference and status
+  end
+ end
+else Track an existing owned report
+ A -&gt; UI: Select report from incident history
+end
+opt User opens a submitted report
+ A -&gt; UI: View incident progress
+ UI -&gt; S: Read incident owned by this User
+ S -&gt; D: Get status and recorded outcome
+ D --&gt; S: Status and outcome when available
+ S --&gt; UI: Incident details
+ UI --&gt; A: Display progress and outcome
+end
+@enduml
+</pre></details></article><article data-search="SD05 | Personal Notifications US06 | FR13-FR14" id="SD05">
+<h2>SD05 | Personal Notifications</h2><p>US06 | FR13-FR14</p>
+<a href="svg/SD05_Personal_Notifications.svg" target="_blank"><img loading="lazy" src="svg/SD05_Personal_Notifications.svg" alt="SD05 | Personal Notifications"></a>
+<nav><a href="puml/SD05_Personal_Notifications.puml" download>PlantUML source</a><a href="png/SD05_Personal_Notifications.png" download>PNG</a><a href="svg/SD05_Personal_Notifications.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD05_Personal_Notifications
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD05 | Personal Notifications
+caption US06 | FR13-FR14
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+opt Relevant service event occurs (independent background trigger)
+ S -&gt; S: Generate notification for affected User
+ S -&gt; D: Store service confirmation, change, warning or incident update
+ D --&gt; S: Notification stored
+end
+loop Until notifications load or User exits
+ A -&gt; UI: Open or retry notification inbox
+ UI -&gt; S: List notifications addressed to this User
+ S -&gt; D: Read current and previous personal notifications
+ alt Retrieval fails
+  D --&gt; S: Retrieval error
+  S --&gt; UI: Explain issue; offer retry
+  UI --&gt; A: Display error
+ else Retrieval succeeds
+  D --&gt; S: Notification list
+  S --&gt; UI: Inbox contents
+  alt Inbox empty
+   UI --&gt; A: Display empty inbox
+  else Notifications available
+   UI --&gt; A: Display current and previous notifications
+   A -&gt; UI: Select a notification
+   UI -&gt; S: Get owned notification details
+   S -&gt; D: Read selected notification
+   D --&gt; S: Details
+   S --&gt; UI: Details
+   UI --&gt; A: Display notification details
+  end
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD06 | Reserve Vehicle US07 | FR15-FR17" id="SD06">
+<h2>SD06 | Reserve Vehicle</h2><p>US07 | FR15-FR17</p>
+<a href="svg/SD06_Reserve_Vehicle.svg" target="_blank"><img loading="lazy" src="svg/SD06_Reserve_Vehicle.svg" alt="SD06 | Reserve Vehicle"></a>
+<nav><a href="puml/SD06_Reserve_Vehicle.puml" download>PlantUML source</a><a href="png/SD06_Reserve_Vehicle.png" download>PNG</a><a href="svg/SD06_Reserve_Vehicle.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD06_Reserve_Vehicle
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD06 | Reserve Vehicle
+caption US07 | FR15-FR17
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Reservation Service&quot; as S #E0F3E9
+control &quot;Resource Coordinator\n(I01)&quot; as R #FFF0BE
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+A -&gt; UI: Set immediate / scheduled pickup, Hubs and rental period
+UI -&gt; S: Find eligible vehicles for requested interval
+S -&gt; D: Check vehicle, battery and return-Hub eligibility
+D --&gt; S: Eligible options or limiting condition
+alt No suitable option
+ S --&gt; UI: Explain conflict; allow request revision
+ UI --&gt; A: Show issue
+else Suitable option exists
+ S --&gt; UI: Eligible vehicles
+ UI --&gt; A: Show options
+ A -&gt; UI: Select vehicle
+ UI -&gt; S: Request pickup window and simulated quote
+ S -&gt; D: Read applicable tariff and pricing basis
+ D --&gt; S: Applicable terms
+ S --&gt; UI: Pickup window and estimated simulated cost
+ UI --&gt; A: Review quotation
+ opt User confirms quoted terms
+  A -&gt; UI: Confirm reservation
+  UI -&gt; S: Confirm selected vehicle and accepted quotation
+  S -&gt; S: Recheck current quotation terms
+  alt Terms changed
+   S --&gt; UI: Revised estimate; require new User confirmation
+   UI --&gt; A: Review and confirm revised estimate before retry
+  else Quotation remains valid
+   ref over S, R: I01 - recheck and hold the full required resource package
+   alt Full package held
+    S -&gt; D: Save booking, holds and accepted pricing terms
+    D --&gt; S: Booking confirmed
+    S -&gt; S: Generate service confirmation (US06)
+    S --&gt; UI: Booking reference and confirmed terms
+   else Conflict at confirmation
+    R --&gt; S: Conflict; release all new holds; preserve existing commitments
+    S --&gt; UI: Explain issue; allow revision
+   end
+   UI --&gt; A: Display result
+  end
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD07 | Pick Up Vehicle US08 | FR18-FR19" id="SD07">
+<h2>SD07 | Pick Up Vehicle</h2><p>US08 | FR18-FR19</p>
+<a href="svg/SD07_Pick_Up_Vehicle.svg" target="_blank"><img loading="lazy" src="svg/SD07_Pick_Up_Vehicle.svg" alt="SD07 | Pick Up Vehicle"></a>
+<nav><a href="puml/SD07_Pick_Up_Vehicle.puml" download>PlantUML source</a><a href="png/SD07_Pick_Up_Vehicle.png" download>PNG</a><a href="svg/SD07_Pick_Up_Vehicle.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD07_Pick_Up_Vehicle
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD07 | Pick Up Vehicle
+caption US08 | FR18-FR19
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+note over A, UI: User has a reservation awaiting pickup; leaving before confirmation does not activate it.
+
+A -&gt; UI: Open reservation and request pickup
+UI -&gt; S: Check reservation, designated Hub, vehicle and pickup window
+S -&gt; D: Read reservation and current resource status
+D --&gt; S: Current pickup eligibility
+alt Invalid Hub, window, vehicle or reservation
+ S --&gt; UI: Explain issue; block activation
+ UI --&gt; A: Show rejection
+else Eligible for pickup
+ S --&gt; UI: Request pickup confirmation
+ UI --&gt; A: Show reserved vehicle and pickup details
+ opt User confirms pickup before exiting
+  A -&gt; UI: Confirm pickup
+  UI -&gt; S: Complete pickup
+  S -&gt; D: Revalidate and record pickup; activate rental; mark vehicle in use
+  alt Still valid
+   D --&gt; S: Active rental and return details
+   S --&gt; UI: Pickup completed
+  else Eligibility changed
+   D --&gt; S: Validation failure; no activation
+   S --&gt; UI: Explain issue; block activation
+  end
+  UI --&gt; A: Show result
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD08 | Extend Active Rental US09 | FR20-FR21 (optional use case)" id="SD08">
+<h2>SD08 | Extend Active Rental</h2><p>US09 | FR20-FR21 (optional use case)</p>
+<a href="svg/SD08_Extend_Active_Rental.svg" target="_blank"><img loading="lazy" src="svg/SD08_Extend_Active_Rental.svg" alt="SD08 | Extend Active Rental"></a>
+<nav><a href="puml/SD08_Extend_Active_Rental.puml" download>PlantUML source</a><a href="png/SD08_Extend_Active_Rental.png" download>PNG</a><a href="svg/SD08_Extend_Active_Rental.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD08_Extend_Active_Rental
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD08 | Extend Active Rental
+caption US09 | FR20-FR21 (optional use case)
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Reservation Service&quot; as S #E0F3E9
+control &quot;Resource Coordinator\n(I01)&quot; as R #FFF0BE
+database &quot;Logical Data Store&quot; as D #F0E6FA
+note over A, UI: User has an active rental eligible for extension; US09 is optional in the use-case detail.
+
+A -&gt; UI: Select active rental and new end time
+UI -&gt; S: Check additional period and quote extension
+S -&gt; D: Read availability, commitments and pricing basis
+D --&gt; S: Availability and cost inputs
+alt Additional period conflicts
+ S --&gt; UI: Decline extension; keep current rental terms
+ UI --&gt; A: Choose another end time
+else Extension initially feasible
+ S --&gt; UI: Additional simulated cost
+ UI --&gt; A: Review extension quote
+ opt User accepts the quote
+  A -&gt; UI: Confirm extension
+  UI -&gt; S: Confirm additional period and cost
+  ref over S, R: I01 - recheck and hold only the additional resources
+  alt Additional resources held
+   S -&gt; D: Update end time and accepted extension pricing
+   D --&gt; S: Extension saved
+   S -&gt; S: Generate booking-change notification (US06)
+   S --&gt; UI: Updated rental terms
+  else Conflict
+   R --&gt; S: Release new holds; preserve original commitments
+   S --&gt; UI: Decline extension; original rental remains unchanged
+  end
+  UI --&gt; A: Display result
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD09 | Return Vehicle US10 | FR22-FR23" id="SD09">
+<h2>SD09 | Return Vehicle</h2><p>US10 | FR22-FR23</p>
+<a href="svg/SD09_Return_Vehicle.svg" target="_blank"><img loading="lazy" src="svg/SD09_Return_Vehicle.svg" alt="SD09 | Return Vehicle"></a>
+<nav><a href="puml/SD09_Return_Vehicle.puml" download>PlantUML source</a><a href="png/SD09_Return_Vehicle.png" download>PNG</a><a href="svg/SD09_Return_Vehicle.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD09_Return_Vehicle
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD09 | Return Vehicle
+caption US10 | FR22-FR23
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+A -&gt; UI: Select active rental and eligible return Hub
+UI -&gt; S: Check return-Hub eligibility and required parking
+S -&gt; D: Read rental terms, Hub status and capacity
+D --&gt; S: Return eligibility
+alt Hub ineligible or parking unavailable
+ S --&gt; UI: Explain issue; keep rental active
+ UI --&gt; A: Choose another permitted Hub or retry
+else Return initially feasible
+ S --&gt; UI: Return details for confirmation
+ UI --&gt; A: Confirm return at selected Hub
+ A -&gt; UI: Submit return confirmation
+ UI -&gt; S: Validate return and required capacity again
+ S -&gt; D: Validate and close rental; update vehicle and Hub resources
+ alt Return valid
+  D --&gt; S: Completion record and accepted pricing terms
+  S -&gt; S: Calculate final simulated charge under accepted terms
+  S --&gt; UI: Completed rental and final charge
+ else Return cannot be validated
+  D --&gt; S: Validation failure; rental remains active
+  S --&gt; UI: Explain issue; keep rental active
+ end
+ UI --&gt; A: Show return result
+end
+@enduml
+</pre></details></article><article data-search="SD10 | Reserve Parking US11 | FR24-FR25" id="SD10">
+<h2>SD10 | Reserve Parking</h2><p>US11 | FR24-FR25</p>
+<a href="svg/SD10_Reserve_Parking.svg" target="_blank"><img loading="lazy" src="svg/SD10_Reserve_Parking.svg" alt="SD10 | Reserve Parking"></a>
+<nav><a href="puml/SD10_Reserve_Parking.puml" download>PlantUML source</a><a href="png/SD10_Reserve_Parking.png" download>PNG</a><a href="svg/SD10_Reserve_Parking.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD10_Reserve_Parking
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD10 | Reserve Parking
+caption US11 | FR24-FR25
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Reservation Service&quot; as S #E0F3E9
+control &quot;Resource Coordinator\n(I01)&quot; as R #FFF0BE
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+loop Until reservation succeeds or User exits
+ A -&gt; UI: Enter vehicle, Hub and full parking interval
+ UI -&gt; S: Check capacity for the full interval
+ S -&gt; D: Read parking availability and overlapping commitments
+ D --&gt; S: Availability
+ alt Parking initially available
+  S --&gt; UI: Available parking option
+  UI --&gt; A: Review option
+  opt User confirms
+   A -&gt; UI: Confirm parking reservation
+   UI -&gt; S: Confirm selected interval
+   ref over S, R: I01 - recheck and hold required parking capacity
+   alt Full hold succeeds
+    S -&gt; D: Record confirmed parking reservation
+    D --&gt; S: Reservation reference and interval
+    S --&gt; UI: Confirmed reservation
+   else Capacity conflict at confirmation (EP09)
+    R --&gt; S: Conflict; release new holds
+    S --&gt; UI: Explain conflict
+   end
+   UI --&gt; A: Show result
+  end
+ else Capacity unavailable (EP09)
+  S --&gt; UI: Explain full-interval capacity conflict
+  UI --&gt; A: Revise request or ask for alternatives
+ end
+ opt Conflict at EP09 and User requests alternatives
+  A -&gt; UI: Request alternatives
+  UI -&gt; S: E01 - find feasible Hubs or time slots
+  S -&gt; D: Check alternatives against the same requirements
+  D --&gt; S: Feasible options or none
+  S --&gt; UI: Alternatives; no new holds
+  UI --&gt; A: Select option and recheck, dismiss, or revise criteria
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD11 | Reserve and Track Charging US12 | FR26-FR28" id="SD11">
+<h2>SD11 | Reserve and Track Charging</h2><p>US12 | FR26-FR28</p>
+<a href="svg/SD11_Reserve_and_Track_Charging.svg" target="_blank"><img loading="lazy" src="svg/SD11_Reserve_and_Track_Charging.svg" alt="SD11 | Reserve and Track Charging"></a>
+<nav><a href="puml/SD11_Reserve_and_Track_Charging.puml" download>PlantUML source</a><a href="png/SD11_Reserve_and_Track_Charging.png" download>PNG</a><a href="svg/SD11_Reserve_and_Track_Charging.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD11_Reserve_and_Track_Charging
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD11 | Reserve and Track Charging
+caption US12 | FR26-FR28
+actor &quot;User&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Reservation Service&quot; as S #E0F3E9
+control &quot;Resource Coordinator\n(I01)&quot; as R #FFF0BE
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+alt New charging reservation
+ loop Until booked or User exits
+  A -&gt; UI: Enter vehicle, Hub and preferred interval
+  UI -&gt; S: Check charger compatibility, availability and parking
+  S -&gt; D: Read both resource calendars and vehicle compatibility
+  D --&gt; S: Feasible package or conflict
+  alt Suitable charger and parking exist
+   S --&gt; UI: Suitable charging option
+   UI --&gt; A: Review option
+   opt User confirms
+    A -&gt; UI: Confirm charging reservation
+    UI -&gt; S: Reserve charger and required parking together
+    ref over S, R: I01 - hold both resources together, or neither
+    alt Full package held
+     S -&gt; D: Record charging reservation and paired holds
+     D --&gt; S: Reservation confirmed
+     S --&gt; UI: Confirmed schedule
+    else Resource conflict (EP10)
+     R --&gt; S: Release any new partial holds
+     S --&gt; UI: Explain conflict
+    end
+    UI --&gt; A: Show result
+   end
+  else Charger or parking unavailable (EP10)
+   S --&gt; UI: Explain conflict
+   UI --&gt; A: Revise request or request alternatives
+  end
+  opt Conflict at EP10 and User asks for alternatives
+   A -&gt; UI: Request alternatives
+   UI -&gt; S: E01 - check other Hubs or time slots
+   S --&gt; UI: Feasible alternatives or none; no holds
+   UI --&gt; A: Select option and recheck, or dismiss
+  end
+ end
+else Existing reservation
+ A -&gt; UI: Open owned charging reservation
+end
+opt User views schedule or session
+ A -&gt; UI: View charging progress
+ UI -&gt; S: Get schedule, current status and estimated completion
+ S -&gt; D: Read owned reservation and progress
+ D --&gt; S: Available information and missing fields
+ S --&gt; UI: Interval, status, ETA when available; mark missing progress
+ UI --&gt; A: Display charging details
+end
+@enduml
+</pre></details></article><article data-search="SD12 | Network Dashboard and Usage Statistics US13 / US15 | FR29-FR30, FR33-FR34" id="SD12">
+<h2>SD12 | Network Dashboard and Usage Statistics</h2><p>US13 / US15 | FR29-FR30, FR33-FR34</p>
+<a href="svg/SD12_Network_Dashboard_and_Usage_Statistics.svg" target="_blank"><img loading="lazy" src="svg/SD12_Network_Dashboard_and_Usage_Statistics.svg" alt="SD12 | Network Dashboard and Usage Statistics"></a>
+<nav><a href="puml/SD12_Network_Dashboard_and_Usage_Statistics.puml" download>PlantUML source</a><a href="png/SD12_Network_Dashboard_and_Usage_Statistics.png" download>PNG</a><a href="svg/SD12_Network_Dashboard_and_Usage_Statistics.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD12_Network_Dashboard_and_Usage_Statistics
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD12 | Network Dashboard and Usage Statistics
+caption US13 + US15 | FR29-FR30, FR33-FR34
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+alt Resource dashboard (US13)
+ A -&gt; UI: Open dashboard or follow an alert
+ UI -&gt; S: Get network overview or selected alert details
+ S -&gt; D: Read Hubs, vehicles, batteries, parking and chargers
+ D --&gt; S: Resource status, utilization, alerts and update times
+ S --&gt; UI: Overview; flag stale or missing values
+ UI --&gt; A: Display status, utilization and alerts
+ opt Operator selects a Hub, resource or alert
+  A -&gt; UI: Select item
+  UI -&gt; S: Get latest item details
+  S -&gt; D: Read latest status and relevant alerts
+  D --&gt; S: Details with timestamps
+  S --&gt; UI: Details; mark stale / missing data
+  UI --&gt; A: Display details
+ end
+else Usage statistics (US15)
+ loop Operator changes Hub or time filters
+  A -&gt; UI: Select Hub and reporting period
+  UI -&gt; S: Retrieve resource usage statistics
+  S -&gt; D: Read vehicle, parking and charging usage
+  D --&gt; S: Usage data and coverage
+  alt Insufficient data
+   S --&gt; UI: Identify missing coverage
+  else Sufficient data
+   S --&gt; UI: Usage statistics by Hub and period
+  end
+  UI --&gt; A: Display statistics or missing coverage
+  opt Demand estimate requested (FR34 optional)
+   A -&gt; UI: Request demand estimate
+   UI -&gt; S: Estimate from available or simulated usage data
+   S -&gt; S: Check input sufficiency and calculate if possible
+   S --&gt; UI: Estimate and data basis, or missing inputs
+   UI --&gt; A: Display result
+  end
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD13 | Manage Service Incidents US14 | FR31-FR32" id="SD13">
+<h2>SD13 | Manage Service Incidents</h2><p>US14 | FR31-FR32</p>
+<a href="svg/SD13_Manage_Service_Incidents.svg" target="_blank"><img loading="lazy" src="svg/SD13_Manage_Service_Incidents.svg" alt="SD13 | Manage Service Incidents"></a>
+<nav><a href="puml/SD13_Manage_Service_Incidents.puml" download>PlantUML source</a><a href="png/SD13_Manage_Service_Incidents.png" download>PNG</a><a href="svg/SD13_Manage_Service_Incidents.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD13_Manage_Service_Incidents
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD13 | Manage Service Incidents
+caption US14 | FR31-FR32
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+A -&gt; UI: Open reported incident
+UI -&gt; S: Get affected resources, Users and current status
+S -&gt; D: Read incident record
+D --&gt; S: Incident details
+S --&gt; UI: Incident details
+UI --&gt; A: Display incident
+loop Until valid update is saved or Operator exits
+ A -&gt; UI: Classify incident; record progress or resolution outcome
+ UI -&gt; S: Validate proposed status and classification
+ alt Invalid update
+  S --&gt; UI: Identify problem; request correction
+ else Valid update
+  S -&gt; D: Save progress / status and outcome when available
+  D --&gt; S: Saved incident
+  opt Relevant status or resolution change
+   S -&gt; S: Generate notifications for affected Users (US06)
+   S -&gt; D: Store addressed incident notifications
+   D --&gt; S: Notifications recorded
+  end
+  S --&gt; UI: Saved status and outcome
+ end
+ UI --&gt; A: Display result
+end
+@enduml
+</pre></details></article><article data-search="SD14 | Manage Hubs and Services US16 | FR35-FR36" id="SD14">
+<h2>SD14 | Manage Hubs and Services</h2><p>US16 | FR35-FR36</p>
+<a href="svg/SD14_Manage_Hubs_and_Services.svg" target="_blank"><img loading="lazy" src="svg/SD14_Manage_Hubs_and_Services.svg" alt="SD14 | Manage Hubs and Services"></a>
+<nav><a href="puml/SD14_Manage_Hubs_and_Services.puml" download>PlantUML source</a><a href="png/SD14_Manage_Hubs_and_Services.png" download>PNG</a><a href="svg/SD14_Manage_Hubs_and_Services.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD14_Manage_Hubs_and_Services
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD14 | Manage Hubs and Services
+caption US16 | FR35-FR36
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+A -&gt; UI: Open selected Hub
+UI -&gt; S: Get current Hub information and services
+S -&gt; D: Read Hub details
+D --&gt; S: Current details
+S --&gt; UI: Hub details
+UI --&gt; A: Display editable information
+alt Change individual service status
+ A -&gt; UI: Select Available, Restricted or Suspended
+ UI -&gt; S: Validate requested service-state change
+ alt Valid and save succeeds
+  S -&gt; D: Save service state and update resource availability together
+  D --&gt; S: Updated state and affected reservations
+  S --&gt; UI: New status and affected reservations for review
+ else Invalid or save failure
+  S --&gt; UI: Explain issue; retain prior service state
+ end
+else Edit Hub information only
+ A -&gt; UI: Submit Hub information changes
+ UI -&gt; S: Validate permitted fields and save
+ alt Valid and save succeeds
+  S -&gt; D: Save Hub information
+  D --&gt; S: Updated Hub details
+  S --&gt; UI: Updated details
+ else Invalid or save failure
+  S --&gt; UI: Explain issue; retain prior details
+ end
+end
+UI --&gt; A: Show result
+note over S, D: Identifying affected reservations does not automatically cancel them.
+@enduml
+</pre></details></article><article data-search="SD15 | Configure Prototype Tariffs US17 | FR37-FR38 (optional)" id="SD15">
+<h2>SD15 | Configure Prototype Tariffs</h2><p>US17 | FR37-FR38 (optional)</p>
+<a href="svg/SD15_Configure_Prototype_Tariffs.svg" target="_blank"><img loading="lazy" src="svg/SD15_Configure_Prototype_Tariffs.svg" alt="SD15 | Configure Prototype Tariffs"></a>
+<nav><a href="puml/SD15_Configure_Prototype_Tariffs.puml" download>PlantUML source</a><a href="png/SD15_Configure_Prototype_Tariffs.png" download>PNG</a><a href="svg/SD15_Configure_Prototype_Tariffs.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD15_Configure_Prototype_Tariffs
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD15 | Configure Prototype Tariffs
+caption US17 | FR37-FR38 (optional)
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+A -&gt; UI: Select supported service and open tariffs
+UI -&gt; S: Read existing tariff versions
+S -&gt; D: Query tariffs and effective dates
+D --&gt; S: Existing tariff versions
+S --&gt; UI: Current and scheduled tariffs
+UI --&gt; A: Display tariff configuration
+loop Until valid tariff is saved or Operator exits
+ A -&gt; UI: Enter prices and effective date; confirm
+ UI -&gt; S: Validate values, effective date and version conflicts
+ alt Invalid values, date or conflicting version
+  S --&gt; UI: Required corrections
+ else Valid tariff
+  S -&gt; D: Save tariff version and effective date
+  D --&gt; S: Saved tariff
+  S --&gt; UI: Tariff configuration saved
+ end
+ UI --&gt; A: Show result
+end
+note over S, D: Future-dated tariffs apply only when effective.\nAccepted pricing terms remain attached to existing bookings.
+opt A later quotation or charge calculation occurs
+ S -&gt; D: Read accepted pricing terms or applicable effective tariff
+ D --&gt; S: Applicable pricing basis
+ S -&gt; S: Calculate simulated cost using that basis
+end
+@enduml
+</pre></details></article><article data-search="SD16 | Review Vehicle Transfers US18 | FR39-FR40" id="SD16">
+<h2>SD16 | Review Vehicle Transfers</h2><p>US18 | FR39-FR40</p>
+<a href="svg/SD16_Review_Vehicle_Transfers.svg" target="_blank"><img loading="lazy" src="svg/SD16_Review_Vehicle_Transfers.svg" alt="SD16 | Review Vehicle Transfers"></a>
+<nav><a href="puml/SD16_Review_Vehicle_Transfers.puml" download>PlantUML source</a><a href="png/SD16_Review_Vehicle_Transfers.png" download>PNG</a><a href="svg/SD16_Review_Vehicle_Transfers.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD16_Review_Vehicle_Transfers
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD16 | Review Vehicle Transfers
+caption US18 | FR39-FR40
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Reservation Service&quot; as S #E0F3E9
+control &quot;Resource Coordinator\n(I01)&quot; as R #FFF0BE
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+A -&gt; UI: Open proposed vehicle transfer
+UI -&gt; S: Read transfer details
+S -&gt; D: Get vehicles, commitments, source and destination capacity
+D --&gt; S: Current transfer context
+S --&gt; UI: Proposal and resource conditions
+UI --&gt; A: Display proposal for decision
+alt Operator rejects
+ A -&gt; UI: Reject proposal
+ UI -&gt; S: Record rejection
+ S -&gt; D: Save rejection decision
+ D --&gt; S: Saved
+ S --&gt; UI: Rejected proposal
+else Operator approves
+ A -&gt; UI: Approve proposal
+ UI -&gt; S: Validate approval against current conditions
+ ref over S, R: I01 - recheck vehicles, commitments and destination capacity
+ alt Full resource package held
+  S -&gt; D: Save approval and associated resource holds
+  D --&gt; S: Approval saved
+  S --&gt; UI: Approved proposal
+ else Vehicle unavailable or destination capacity insufficient
+  R --&gt; S: Release new holds; preserve existing commitments
+  S --&gt; UI: Explain conflict; no approval recorded
+ end
+end
+UI --&gt; A: Display decision result
+note over S, D: Approval does not imply that physical vehicle transfer has completed.
+@enduml
+</pre></details></article><article data-search="SD17 | Allocate and Adjust Charging US19 | FR41-FR42" id="SD17">
+<h2>SD17 | Allocate and Adjust Charging</h2><p>US19 | FR41-FR42</p>
+<a href="svg/SD17_Allocate_and_Adjust_Charging.svg" target="_blank"><img loading="lazy" src="svg/SD17_Allocate_and_Adjust_Charging.svg" alt="SD17 | Allocate and Adjust Charging"></a>
+<nav><a href="puml/SD17_Allocate_and_Adjust_Charging.puml" download>PlantUML source</a><a href="png/SD17_Allocate_and_Adjust_Charging.png" download>PNG</a><a href="svg/SD17_Allocate_and_Adjust_Charging.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD17_Allocate_and_Adjust_Charging
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD17 | Allocate and Adjust Charging
+caption US19 | FR41-FR42
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Reservation Service&quot; as S #E0F3E9
+control &quot;Resource Coordinator\n(I01)&quot; as R #FFF0BE
+database &quot;Logical Data Store&quot; as D #F0E6FA
+
+A -&gt; UI: Select Hub and planning interval
+UI -&gt; S: Propose charging allocations
+S -&gt; D: Read battery levels, deadlines, compatibility and commitments
+D --&gt; S: Charging requests and resource calendars
+S -&gt; S: Allocate feasible slots; keep unallocatable requests pending
+S --&gt; UI: Proposed allocations and separate pending list
+UI --&gt; A: Review proposed schedule
+loop Until a valid schedule is saved or Operator exits
+ A -&gt; UI: Accept proposal or adjust allocations
+ UI -&gt; S: Identify affected reservations and potential conflicts
+ S --&gt; UI: Updated proposal, affected reservations and conflict flags
+ UI --&gt; A: Review effects
+ A -&gt; UI: Confirm proposed allocation
+ UI -&gt; S: Save confirmed schedule
+ ref over S, R: I01 - recheck and hold the complete valid allocation
+ alt Conflict remains or appears at confirmation
+  R --&gt; S: Conflict; release new holds; preserve existing commitments
+  S --&gt; UI: Reject update; identify affected reservations
+  UI --&gt; A: Return to schedule review
+ else Allocation valid and full holds succeed
+  S -&gt; D: Save valid allocation and commitments
+  D --&gt; S: Updated schedule
+  S --&gt; UI: Saved schedule and remaining pending requests
+  UI --&gt; A: Display updated schedule
+ end
+end
+@enduml
+</pre></details></article><article data-search="SD18 | Manage Targeted Service Notices US20 | FR43 (optional)" id="SD18">
+<h2>SD18 | Manage Targeted Service Notices</h2><p>US20 | FR43 (optional)</p>
+<a href="svg/SD18_Manage_Targeted_Service_Notices.svg" target="_blank"><img loading="lazy" src="svg/SD18_Manage_Targeted_Service_Notices.svg" alt="SD18 | Manage Targeted Service Notices"></a>
+<nav><a href="puml/SD18_Manage_Targeted_Service_Notices.puml" download>PlantUML source</a><a href="png/SD18_Manage_Targeted_Service_Notices.png" download>PNG</a><a href="svg/SD18_Manage_Targeted_Service_Notices.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD18_Manage_Targeted_Service_Notices
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD18 | Manage Targeted Service Notices
+caption US20 | FR43 (optional)
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+control &quot;Notice Service&quot; as S #E0F3E9
+control &quot;Target Scope Resolver&quot; as T #FFF0BE
+database &quot;Notice Store&quot; as D #F0E6FA
+note over A, UI: Operator is signed in and permitted to manage service notices.
+
+alt Withdraw an existing notice
+ A -&gt; UI: Open notice and confirm withdrawal
+ UI -&gt; S: Withdraw selected notice
+ S -&gt; D: Mark notice as Withdrawn
+ D --&gt; S: Withdrawal saved
+ S --&gt; UI: Notice removed from active notices
+ UI --&gt; A: Display withdrawal confirmation
+else Create or update a notice
+ opt Editing an existing notice
+  A -&gt; UI: Open existing notice
+  UI -&gt; S: Load notice for editing
+  S -&gt; D: Read content, target scope and status
+  D --&gt; S: Existing notice
+  S --&gt; UI: Editable notice
+  UI --&gt; A: Display existing values
+ end
+ loop Until content and target scope are valid
+  A -&gt; UI: Enter or edit content; select affected Users or Hubs
+  UI -&gt; S: Validate proposed notice
+  S -&gt; S: Validate notice content
+  S -&gt; T: Validate selected Users or Hubs
+  T --&gt; S: Target scope valid or corrections required
+  alt Invalid content or target scope
+   S --&gt; UI: Identify required corrections
+   UI --&gt; A: Show errors; return to editing
+  else Valid content and target scope
+   S --&gt; UI: Notice preview and selected audience
+   UI --&gt; A: Display preview for review
+  end
+ end
+ opt Operator confirms publication
+  A -&gt; UI: Confirm publication of the reviewed notice
+  UI -&gt; S: Publish new notice or edited version
+  S -&gt; D: Save content, targets and Published status
+  D --&gt; S: Published notice saved
+  S --&gt; UI: Notice available to selected audience
+  UI --&gt; A: Display publication confirmation
+ end
+end
+note over S, D: Active notice queries require Published status and a matching target scope.\nWithdrawal removes active visibility; it does not require deleting the record.
+@enduml
+</pre></details></article><article data-search="SD19 | Run and Compare What If Scenarios US21 | FR44-FR45" id="SD19">
+<h2>SD19 | Run and Compare What If Scenarios</h2><p>US21 | FR44-FR45</p>
+<a href="svg/SD19_Run_and_Compare_What_If_Scenarios.svg" target="_blank"><img loading="lazy" src="svg/SD19_Run_and_Compare_What_If_Scenarios.svg" alt="SD19 | Run and Compare What If Scenarios"></a>
+<nav><a href="puml/SD19_Run_and_Compare_What_If_Scenarios.puml" download>PlantUML source</a><a href="png/SD19_Run_and_Compare_What_If_Scenarios.png" download>PNG</a><a href="svg/SD19_Run_and_Compare_What_If_Scenarios.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD19_Run_and_Compare_What_If_Scenarios
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD19 | Run and Compare What If Scenarios
+caption US21 | FR44-FR45
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+control &quot;Simulation Service&quot; as S #E0F3E9
+database &quot;Operational Network\n(Read Only Here)&quot; as D #F0E6FA
+participant &quot;Isolated Simulation\nContext&quot; as C #FFF0BE
+note over A, UI: Operator is signed in and can simulate the selected network scope.
+
+loop Configure, correct or rerun a scenario
+ A -&gt; UI: Set scope, period, predefined events and parameters
+ UI -&gt; S: Validate scenario configuration
+ alt Invalid configuration
+  S --&gt; UI: Identify invalid inputs; allow correction
+  UI --&gt; A: Display corrections
+ else Configuration valid
+  S -&gt; D: Read a consistent baseline snapshot for the selected scope
+  D --&gt; S: Snapshot and available input data
+  alt Missing required baseline data
+   S --&gt; UI: Identify missing data; allow correction or retry
+   UI --&gt; A: Display missing inputs
+  else Required data available
+   S -&gt; C: Create isolated context with snapshot and time horizon
+   C --&gt; S: Context ready
+   S --&gt; UI: Baseline captured; scenario ready to run
+   UI --&gt; A: Show configured scenario and baseline reference
+   opt Operator runs the scenario
+    A -&gt; UI: Run scenario
+    UI -&gt; S: Execute configured comparison
+    S -&gt; C: Evaluate baseline and event scenario\nfrom the same starting snapshot and time horizon
+    C -&gt; C: Apply events only to the scenario copy\nand evaluate resource / capacity outcomes
+    alt Simulation run fails
+     C --&gt; S: Run failure details
+     S --&gt; UI: Identify issue; allow correction or retry
+     UI --&gt; A: Display failure
+    else Simulation succeeds
+     C --&gt; S: Baseline and scenario outcomes
+     S -&gt; S: Compare availability and service capacity\nand generate rule-based recommendations
+     S -&gt; C: Save comparison and recommendations in this context only
+     C --&gt; S: Simulation results stored
+     S --&gt; UI: Baseline vs scenario results and recommendations
+     UI --&gt; A: Display comparison; allow parameter adjustment and rerun
+    end
+   end
+  end
+ end
+end
+note over D, C: Operational network data is read only in this workflow.\nNo result or recommendation is automatically applied to live operations.
+@enduml
+</pre></details></article><article data-search="SD20 | Operate Charging Sessions US22 | FR46 (optional in FR list)" id="SD20">
+<h2>SD20 | Operate Charging Sessions</h2><p>US22 | FR46 (optional in FR list)</p>
+<a href="svg/SD20_Operate_Charging_Sessions.svg" target="_blank"><img loading="lazy" src="svg/SD20_Operate_Charging_Sessions.svg" alt="SD20 | Operate Charging Sessions"></a>
+<nav><a href="puml/SD20_Operate_Charging_Sessions.puml" download>PlantUML source</a><a href="png/SD20_Operate_Charging_Sessions.png" download>PNG</a><a href="svg/SD20_Operate_Charging_Sessions.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml SD20_Operate_Charging_Sessions
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD20 | Operate Charging Sessions
+caption US22 | FR46 (optional in FR list)
+actor &quot;Operator&quot; as A #DCEBFA
+boundary &quot;Web Interface&quot; as UI #DDEEFF
+participant &quot;Service&quot; as S #E0F3E9
+database &quot;Logical Data Store&quot; as D #F0E6FA
+note over A, UI: Operator can identify the charging session and its assigned charging point.
+
+A -&gt; UI: Open assigned session; verify physical or simulated connection
+UI -&gt; S: Read assigned charging point and session
+S -&gt; D: Get session and charging-point status
+D --&gt; S: Current status
+S --&gt; UI: Connection and start conditions
+UI --&gt; A: Show session details
+A -&gt; UI: Confirm connection and record start
+UI -&gt; S: Validate connection and charging-point availability
+alt Connection unconfirmed or point unavailable
+ S --&gt; UI: Explain issue; block charging start
+ UI --&gt; A: Display rejection
+else Start conditions satisfied
+ S -&gt; D: Record start; mark session Charging; update charging point
+ D --&gt; S: Start recorded
+ S --&gt; UI: Session charging
+ UI --&gt; A: Display charging status
+ alt Normal stop
+  A -&gt; UI: Record normal stop
+  UI -&gt; S: Stop session normally
+  S -&gt; D: Record end and update session / point by outcome
+ else Interruption
+  A -&gt; UI: Record interruption and point condition
+  UI -&gt; S: Record interrupted session
+  S -&gt; D: Mark Interrupted; update point to current condition
+ end
+ D --&gt; S: End or interruption saved
+ S --&gt; UI: Updated session and charging-point statuses
+ UI --&gt; A: Show recorded outcome
+end
+note over S, D: An interrupted charging point is not automatically marked Available.
+@enduml
+</pre></details></article><article data-search="AD01 | Account Management US01 | FR01-FR03" id="AD01">
+<h2>AD01 | Account Management</h2><p>US01 | FR01-FR03</p>
+<a href="svg/AD01_Account_Management.svg" target="_blank"><img loading="lazy" src="svg/AD01_Account_Management.svg" alt="AD01 | Account Management"></a>
+<nav><a href="puml/AD01_Account_Management.puml" download>PlantUML source</a><a href="png/AD01_Account_Management.png" download>PNG</a><a href="svg/AD01_Account_Management.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD01_Account_Management
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD01 | Account Management
+caption US01 | FR01-FR03
+|User / Operator|
+start
+if (New User registration?) then (yes)
+ repeat
+  :Enter registration information;
+  |System|
+  :Validate registration;
+  if (Valid?) then (yes)
+   :Create a User account;
+  else (no)
+   :Show required corrections;
+  endif
+  |User / Operator|
+ repeat while (Registration needs correction?) is (yes) not (no)
+endif
+repeat
+ :Enter credentials;
+ |System|
+ :Validate account and assigned role;
+ if (Credentials valid?) then (yes)
+  :Establish session and enable\nrole-permitted functions;
+ else (no)
+  :Reject sign-in;
+ endif
+ |User / Operator|
+repeat while (Retry failed sign-in?) is (yes) not (no)
+if (Signed in?) then (yes)
+ :Open account page;
+ |System|
+ :Display permitted account information;
+ |User / Operator|
+ if (Submit changes?) then (yes)
+  repeat
+   :Enter account changes;
+   |System|
+   :Validate assigned role and permitted fields;
+   if (Authorized and valid?) then (yes)
+    :Save permitted changes;
+   else (no)
+    :Deny change and explain restriction or errors;
+   endif
+   |User / Operator|
+  repeat while (Correct rejected changes?) is (yes) not (no)
+ endif
+ if (Sign out?) then (yes)
+  |System|
+  :End session;
+ endif
+endif
+stop
+@enduml
+</pre></details></article><article data-search="AD02 | Hub Discovery and Journey Planning US02 / US03 | FR04-FR08" id="AD02">
+<h2>AD02 | Hub Discovery and Journey Planning</h2><p>US02 / US03 | FR04-FR08</p>
+<a href="svg/AD02_Hub_Discovery_and_Journey_Planning.svg" target="_blank"><img loading="lazy" src="svg/AD02_Hub_Discovery_and_Journey_Planning.svg" alt="AD02 | Hub Discovery and Journey Planning"></a>
+<nav><a href="puml/AD02_Hub_Discovery_and_Journey_Planning.puml" download>PlantUML source</a><a href="png/AD02_Hub_Discovery_and_Journey_Planning.png" download>PNG</a><a href="svg/AD02_Hub_Discovery_and_Journey_Planning.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD02_Hub_Discovery_and_Journey_Planning
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD02 | Hub Discovery and Journey Planning
+caption US02 + US03 | FR04-FR08
+|User|
+start
+if (Search Hubs first?) then (yes)
+ repeat
+  :Enter location and required services;
+  |System|
+  :Find matching Hubs; show service status,\nvehicles, parking and chargers;
+  |User|
+  if (Filter vehicles at a selected Hub?) then (yes)
+   :Choose type, battery or range criteria;
+   |System|
+   :Display matching vehicles or empty result;
+  endif
+  |User|
+ repeat while (Revise search criteria?) is (yes) not (no)
+endif
+if (Plan a journey?) then (yes)
+ repeat
+  :Enter or revise origin, destination\nand available vehicle / battery data;
+  |System|
+  :Estimate distance, duration and energy;\ncheck relevant Hub services;
+  if (Feasible plan exists?) then (yes)
+   :Show feasible routes and service stops;
+   |User|
+   :Select a route or choose to revise;
+   |System|
+   :Display selected plan when chosen;
+  else (no)
+   :Suggest feasible alternative vehicles or Hubs;\notherwise identify the limiting condition;
+   |User|
+   :Choose an alternative, revise trip or exit;
+  endif
+  |User|
+ repeat while (Recalculate journey?) is (yes) not (no)
+endif
+stop
+@enduml
+</pre></details></article><article data-search="AD03 | Vehicle Rental Lifecycle US04 / US07 / US08 / US09 / US10 | FR09-FR10, FR15-FR23" id="AD03">
+<h2>AD03 | Vehicle Rental Lifecycle</h2><p>US04 / US07 / US08 / US09 / US10 | FR09-FR10, FR15-FR23</p>
+<a href="svg/AD03_Vehicle_Rental_Lifecycle.svg" target="_blank"><img loading="lazy" src="svg/AD03_Vehicle_Rental_Lifecycle.svg" alt="AD03 | Vehicle Rental Lifecycle"></a>
+<nav><a href="puml/AD03_Vehicle_Rental_Lifecycle.puml" download>PlantUML source</a><a href="png/AD03_Vehicle_Rental_Lifecycle.png" download>PNG</a><a href="svg/AD03_Vehicle_Rental_Lifecycle.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD03_Vehicle_Rental_Lifecycle
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD03 | Vehicle Rental Lifecycle
+caption US04 + US07 + US08 + US09 + US10 | FR09-FR10, FR15-FR23
+|User|
+start
+repeat
+ :Choose ONE operation for this pass:\nReserve, View / Cancel, Pickup, Extend or Return;
+ if (Selected operation: Reserve?) then (US07)
+  :Enter pickup time, pickup / return Hubs\nand rental period; select a vehicle;
+  |System|
+  :Check availability, battery and return Hub;\nshow pickup window and simulated quotation;
+  |User|
+  if (Confirm feasible quoted terms?) then (yes)
+   |System|
+   :If terms changed, require renewed confirmation;\nrun I01 after current terms are accepted;
+   if (Full resource package held?) then (yes)
+    :Save booking and accepted pricing terms;\ngenerate confirmation;
+   else (no)
+    :Release new holds and show conflict;
+   endif
+  endif
+ endif
+ |User|
+ if (Selected operation: View / Cancel?) then (US04)
+  :Open booking and service history;
+  |System|
+  :Show current / previous reservations,\nservice details and statuses;
+  |User|
+  if (Confirm cancellation?) then (yes)
+   |System|
+   :Recheck ownership and unused eligibility;
+   if (Eligible?) then (yes)
+    :Cancel and release reserved resources;
+   else (no)
+    :Show restriction and current status;
+   endif
+  endif
+ endif
+ |User|
+ if (Selected operation: Pickup?) then (US08)
+  :Open reservation and request pickup;
+  |System|
+  :Validate Hub, vehicle, reservation\nand pickup window;
+  |User|
+  if (Eligible and pickup confirmed?) then (yes)
+   |System|
+   :Revalidate; if valid, record pickup, activate\nrental and mark vehicle In Use; else block start;
+  endif
+ endif
+ |User|
+ if (Selected operation: Extend?) then (US09 optional)
+  :Select eligible active rental; enter new end time;
+  |System|
+  :Check additional availability;\nshow additional simulated cost;
+  |User|
+  if (Accept feasible extension quote?) then (yes)
+   |System|
+   :I01: recheck and hold additional resources;
+   if (Successful?) then (yes)
+    :Update end time and extension pricing;
+   else (no)
+    :Release new holds; keep original terms;
+   endif
+  endif
+ endif
+ |User|
+ if (Selected operation: Return?) then (US10)
+  |User|
+  :Choose return Hub for active rental;
+  |System|
+  :Check Hub eligibility and parking capacity;
+  |User|
+  if (Confirm feasible return?) then (yes)
+   |System|
+   :Revalidate return and required capacity;
+   if (Return valid?) then (yes)
+    :Close rental; update vehicle / Hub resources;\nshow final charge using accepted terms;
+   else (no)
+    :Explain issue; keep rental active;
+   endif
+  endif
+ endif
+ |User|
+repeat while (Perform another operation?) is (yes) not (no)
+stop
+@enduml
+</pre></details></article><article data-search="AD04 | Incident Reporting and Management US05 / US14 | FR11-FR12, FR31-FR32" id="AD04">
+<h2>AD04 | Incident Reporting and Management</h2><p>US05 / US14 | FR11-FR12, FR31-FR32</p>
+<a href="svg/AD04_Incident_Reporting_and_Management.svg" target="_blank"><img loading="lazy" src="svg/AD04_Incident_Reporting_and_Management.svg" alt="AD04 | Incident Reporting and Management"></a>
+<nav><a href="puml/AD04_Incident_Reporting_and_Management.puml" download>PlantUML source</a><a href="png/AD04_Incident_Reporting_and_Management.png" download>PNG</a><a href="svg/AD04_Incident_Reporting_and_Management.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD04_Incident_Reporting_and_Management
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD04 | Incident Reporting and Management
+caption US05 + US14 | FR11-FR12, FR31-FR32
+|User|
+start
+if (Submit a new incident?) then (yes)
+ repeat
+  :Identify affected resource and describe issue;
+  |System|
+  :Validate report information;
+  if (Valid?) then (yes)
+   :Record report; show reference and status;
+  else (no)
+   :Identify fields to correct;
+  endif
+  |User|
+ repeat while (Correct invalid report?) is (yes) not (no)
+else (existing report)
+ :Select an existing owned incident;
+endif
+|System|
+if (An existing or newly saved report is selected?) then (yes)
+ :Display current status and recorded outcome;
+ if (Operator handles this report now?) then (yes)
+  |Operator|
+  :Open report and review affected resources,\nUsers and current status;
+  repeat
+   :Classify; record progress or resolution outcome;
+   |System|
+   :Validate status and classification;
+   if (Valid update?) then (yes)
+    :Save progress / outcome; keep open\nwhen investigation is ongoing;
+    if (Relevant status or resolution change?) then (yes)
+     :Generate notifications for affected Users;
+    endif
+    :Display saved status and outcome;
+   else (no)
+    :Identify update errors;
+   endif
+   |Operator|
+  repeat while (Correct invalid update?) is (yes) not (no)
+ endif
+ |User|
+ if (Revisit report later?) then (yes)
+  |System|
+  :Display latest owned report status and outcome;
+ endif
+endif
+stop
+@enduml
+</pre></details></article><article data-search="AD05 | Personal Notifications US06 | FR13-FR14" id="AD05">
+<h2>AD05 | Personal Notifications</h2><p>US06 | FR13-FR14</p>
+<a href="svg/AD05_Personal_Notifications.svg" target="_blank"><img loading="lazy" src="svg/AD05_Personal_Notifications.svg" alt="AD05 | Personal Notifications"></a>
+<nav><a href="puml/AD05_Personal_Notifications.puml" download>PlantUML source</a><a href="png/AD05_Personal_Notifications.png" download>PNG</a><a href="svg/AD05_Personal_Notifications.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD05_Personal_Notifications
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD05 | Personal Notifications
+caption US06 | FR13-FR14
+|User|
+start
+repeat
+ :Open or retry personal notification inbox;
+ |System|
+ :Retrieve current and previous notifications\naddressed to this User;
+ if (Retrieval successful?) then (yes)
+  if (Inbox empty?) then (yes)
+   :Display empty inbox;
+  else (no)
+   :Display notifications;
+   |User|
+   :Select a notification;
+   |System|
+   :Display owned notification details;
+  endif
+ else (no)
+  :Explain retrieval issue and offer retry;
+ endif
+ |User|
+repeat while (Retry failed retrieval?) is (yes) not (no)
+stop
+@enduml
+</pre></details></article><article data-search="AD06 | Parking and Charging Reservations US11 / US12 | FR24-FR28" id="AD06">
+<h2>AD06 | Parking and Charging Reservations</h2><p>US11 / US12 | FR24-FR28</p>
+<a href="svg/AD06_Parking_and_Charging_Reservations.svg" target="_blank"><img loading="lazy" src="svg/AD06_Parking_and_Charging_Reservations.svg" alt="AD06 | Parking and Charging Reservations"></a>
+<nav><a href="puml/AD06_Parking_and_Charging_Reservations.puml" download>PlantUML source</a><a href="png/AD06_Parking_and_Charging_Reservations.png" download>PNG</a><a href="svg/AD06_Parking_and_Charging_Reservations.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD06_Parking_and_Charging_Reservations
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD06 | Parking and Charging Reservations
+caption US11 + US12 | FR24-FR28
+|User|
+start
+if (Track existing charging reservation?) then (yes)
+ :Open owned charging reservation;
+else (new reservation)
+ repeat
+  :Choose parking or charging; enter\nvehicle, Hub and requested interval;
+  |System|
+  if (Charging requested?) then (US12)
+   :Check charger compatibility and availability\nAND required parking for the full interval;
+  else (US11)
+   :Check parking capacity for the full interval;
+  endif
+  if (Suitable resource package exists?) then (yes)
+   :Show suitable option;
+   |User|
+   if (Confirm option?) then (yes)
+    |System|
+    :I01: recheck and hold full resource package\n(charger + parking together for charging);
+    if (Full package held?) then (yes)
+     :Save confirmed reservation and show reference;
+    else (no)
+     :Release all new partial holds;\nshow conflict at EP09 / EP10;
+    endif
+   endif
+  else (no)
+   :Show conflict at EP09 / EP10;
+  endif
+  |User|
+  if (Conflict and request alternatives?) then (yes)
+   |System|
+   :E01: search other Hubs / time slots\nagainst the same service requirements;
+   :Show feasible options or explain none;\ndo not create holds;
+   |User|
+   :Select an alternative, dismiss or revise;
+  endif
+ repeat while (Revise or recheck an alternative?) is (yes) not (no)
+endif
+|User|
+if (View charging schedule / progress?) then (yes)
+ |System|
+ :Display reserved interval, session status\nand estimated completion when available;
+ :Identify any missing progress data;
+endif
+stop
+@enduml
+</pre></details></article><article data-search="AD07 | Network Dashboard and Usage Statistics US13 / US15 | FR29-FR30, FR33-FR34" id="AD07">
+<h2>AD07 | Network Dashboard and Usage Statistics</h2><p>US13 / US15 | FR29-FR30, FR33-FR34</p>
+<a href="svg/AD07_Network_Dashboard_and_Usage_Statistics.svg" target="_blank"><img loading="lazy" src="svg/AD07_Network_Dashboard_and_Usage_Statistics.svg" alt="AD07 | Network Dashboard and Usage Statistics"></a>
+<nav><a href="puml/AD07_Network_Dashboard_and_Usage_Statistics.puml" download>PlantUML source</a><a href="png/AD07_Network_Dashboard_and_Usage_Statistics.png" download>PNG</a><a href="svg/AD07_Network_Dashboard_and_Usage_Statistics.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD07_Network_Dashboard_and_Usage_Statistics
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD07 | Network Dashboard and Usage Statistics
+caption US13 + US15 | FR29-FR30, FR33-FR34
+|Operator|
+start
+repeat
+ if (Monitor current resources?) then (US13)
+  :Open dashboard or follow an alert;
+  |System|
+  :Show Hub, vehicle, battery, parking and charger\nstatus, utilization and operational alerts;
+  :Mark missing / stale values and\nlast update time when available;
+  |Operator|
+  if (Inspect a Hub, resource or alert?) then (yes)
+   :Select item;
+   |System|
+   :Show latest details, relevant alerts\nand data freshness;
+  endif
+ else (US15)
+  |Operator|
+  :Select Hub and reporting period;
+  |System|
+  :Retrieve vehicle, parking and charging usage;
+  if (Sufficient data?) then (yes)
+   :Show usage statistics by Hub and period;
+  else (no)
+   :Identify missing data coverage;
+  endif
+  |Operator|
+  if (Request demand estimate?\nFR34 optional) then (yes)
+   |System|
+   :Check available or simulated usage data;
+   if (Inputs sufficient?) then (yes)
+    :Calculate estimate; show estimate and data basis;
+   else (no)
+    :Identify missing estimation inputs;
+   endif
+  endif
+ endif
+ |Operator|
+repeat while (Refresh, change scope or change view?) is (yes) not (no)
+stop
+@enduml
+</pre></details></article><article data-search="AD08 | Manage Hubs and Services US16 | FR35-FR36" id="AD08">
+<h2>AD08 | Manage Hubs and Services</h2><p>US16 | FR35-FR36</p>
+<a href="svg/AD08_Manage_Hubs_and_Services.svg" target="_blank"><img loading="lazy" src="svg/AD08_Manage_Hubs_and_Services.svg" alt="AD08 | Manage Hubs and Services"></a>
+<nav><a href="puml/AD08_Manage_Hubs_and_Services.puml" download>PlantUML source</a><a href="png/AD08_Manage_Hubs_and_Services.png" download>PNG</a><a href="svg/AD08_Manage_Hubs_and_Services.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD08_Manage_Hubs_and_Services
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD08 | Manage Hubs and Services
+caption US16 | FR35-FR36
+|Operator|
+start
+:Open Hub information and services;
+if (Edit information only?) then (yes)
+ :Submit permitted Hub information changes;
+else (service status)
+ :Select a service and choose\nAvailable, Restricted or Suspended;
+endif
+|System|
+:Validate changes;
+if (Valid and can be saved?) then (yes)
+ if (Service status changed?) then (yes)
+  :Save service state; update resource availability;\nidentify affected reservations;
+  :Display updated status and affected bookings\nfor review; do not automatically cancel them;
+ else (information only)
+  :Save and display updated Hub information;
+ endif
+else (no)
+ :Explain issue; retain prior service state / details;
+endif
+stop
+@enduml
+</pre></details></article><article data-search="AD09 | Configure Prototype Tariffs US17 | FR37-FR38 (optional)" id="AD09">
+<h2>AD09 | Configure Prototype Tariffs</h2><p>US17 | FR37-FR38 (optional)</p>
+<a href="svg/AD09_Configure_Prototype_Tariffs.svg" target="_blank"><img loading="lazy" src="svg/AD09_Configure_Prototype_Tariffs.svg" alt="AD09 | Configure Prototype Tariffs"></a>
+<nav><a href="puml/AD09_Configure_Prototype_Tariffs.puml" download>PlantUML source</a><a href="png/AD09_Configure_Prototype_Tariffs.png" download>PNG</a><a href="svg/AD09_Configure_Prototype_Tariffs.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD09_Configure_Prototype_Tariffs
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD09 | Configure Prototype Tariffs
+caption US17 | FR37-FR38 (optional)
+|Operator|
+start
+:Select service and open tariff configuration;
+repeat
+ :Enter tariff values and effective date; confirm;
+ |System|
+ :Validate values, date and version conflicts;
+ if (Valid tariff?) then (yes)
+  :Save tariff version and effective date;
+  if (Effective date is in the future?) then (yes)
+   :Keep current applicable tariff for earlier quotations;
+  endif
+  :Show saved tariff;
+ else (no)
+  :Explain invalid value, date or version conflict;
+ endif
+ |Operator|
+repeat while (Correct rejected tariff?) is (yes) not (no)
+|System|
+:For later simulated calculations, choose\nthe applicable effective tariff or accepted terms;
+note right
+Existing accepted pricing terms are preserved.
+No real payment is required by this workflow.
+end note
+stop
+@enduml
+</pre></details></article><article data-search="AD10 | Review Vehicle Transfers US18 | FR39-FR40" id="AD10">
+<h2>AD10 | Review Vehicle Transfers</h2><p>US18 | FR39-FR40</p>
+<a href="svg/AD10_Review_Vehicle_Transfers.svg" target="_blank"><img loading="lazy" src="svg/AD10_Review_Vehicle_Transfers.svg" alt="AD10 | Review Vehicle Transfers"></a>
+<nav><a href="puml/AD10_Review_Vehicle_Transfers.puml" download>PlantUML source</a><a href="png/AD10_Review_Vehicle_Transfers.png" download>PNG</a><a href="svg/AD10_Review_Vehicle_Transfers.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD10_Review_Vehicle_Transfers
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD10 | Review Vehicle Transfers
+caption US18 | FR39-FR40
+|Operator|
+start
+:Open proposed transfer;
+|System|
+:Show vehicles, commitments, source / destination\nHubs and destination capacity;
+|Operator|
+if (Approve proposal?) then (yes)
+ |System|
+ :I01: recheck and hold required vehicles\nand destination capacity;
+ if (Full package held?) then (yes)
+  :Record approval and associated holds;
+  :Display approved decision;
+ else (no)
+  :Release all new holds; preserve commitments;
+  :Show conflict; do not record approval;
+ endif
+else (reject)
+ |System|
+ :Record and display rejection;
+endif
+note right
+The decision does not represent completed
+physical movement between Hubs.
+end note
+stop
+@enduml
+</pre></details></article><article data-search="AD11 | Charging Scheduling and Session Operations US19 / US22 | FR41-FR42, FR46" id="AD11">
+<h2>AD11 | Charging Scheduling and Session Operations</h2><p>US19 / US22 | FR41-FR42, FR46</p>
+<a href="svg/AD11_Charging_Scheduling_and_Session_Operations.svg" target="_blank"><img loading="lazy" src="svg/AD11_Charging_Scheduling_and_Session_Operations.svg" alt="AD11 | Charging Scheduling and Session Operations"></a>
+<nav><a href="puml/AD11_Charging_Scheduling_and_Session_Operations.puml" download>PlantUML source</a><a href="png/AD11_Charging_Scheduling_and_Session_Operations.png" download>PNG</a><a href="svg/AD11_Charging_Scheduling_and_Session_Operations.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD11_Charging_Scheduling_and_Session_Operations
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD11 | Charging Scheduling and Session Operations
+caption US19 + US22 | FR41-FR42, FR46
+|Operator|
+start
+if (Allocate or adjust charging slots?) then (US19)
+ :Select Hub and planning interval;
+ |System|
+ :Propose allocations using battery, deadlines,\ncompatibility and confirmed commitments;
+ :Show unallocatable requests separately as Pending;
+ repeat
+  |Operator|
+  :Review; accept proposal or adjust allocations;
+  |System|
+  :Identify affected reservations and flag conflicts;
+  |Operator|
+  :Confirm proposed schedule;
+  |System|
+  :I01: recheck and hold complete allocation;
+  if (Allocation valid and full holds succeed?) then (yes)
+   :Save and display updated schedule;
+  else (no)
+   :Reject update; release new holds;\nshow conflicts and affected reservations;
+  endif
+  |Operator|
+ repeat while (Review rejected update again?) is (yes) not (no)
+else (existing session: US22)
+ :Open session and assigned point;\nverify vehicle connection;
+ :Confirm connection and record start;
+ |System|
+ :Validate connection and point availability;
+ if (Start conditions satisfied?) then (yes)
+  :Record start; mark session Charging;\nupdate charging-point status;
+  |Operator|
+  if (Normal stop?) then (yes)
+   :Record normal stop;
+   |System|
+   :Record end; update session and point\naccording to outcome;
+  else (interruption)
+   |Operator|
+   :Record interruption and point condition;
+   |System|
+   :Mark session Interrupted;\nupdate point to its actual condition;
+  endif
+ else (no)
+  :Explain issue; block start;
+ endif
+endif
+stop
+@enduml
+</pre></details></article><article data-search="AD12 | Manage Targeted Service Notices US20 | FR43 (optional)" id="AD12">
+<h2>AD12 | Manage Targeted Service Notices</h2><p>US20 | FR43 (optional)</p>
+<a href="svg/AD12_Manage_Targeted_Service_Notices.svg" target="_blank"><img loading="lazy" src="svg/AD12_Manage_Targeted_Service_Notices.svg" alt="AD12 | Manage Targeted Service Notices"></a>
+<nav><a href="puml/AD12_Manage_Targeted_Service_Notices.puml" download>PlantUML source</a><a href="png/AD12_Manage_Targeted_Service_Notices.png" download>PNG</a><a href="svg/AD12_Manage_Targeted_Service_Notices.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD12_Manage_Targeted_Service_Notices
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD12 | Manage Targeted Service Notices
+caption US20 | FR43 (optional)
+|Operator|
+start
+:Open service notice management;
+if (Withdraw an existing notice?) then (yes)
+ :Select notice and confirm withdrawal;
+ |System|
+ :Mark notice as Withdrawn;
+ :Exclude notice from active notice queries;
+ :Display withdrawal confirmation;
+ stop
+else (no: create / update)
+endif
+ |Operator|
+ if (Edit an existing notice?) then (yes)
+  :Select an existing notice;
+  |System|
+  :Load current content and target scope;
+ else (new notice)
+  |Operator|
+  :Create a new notice;
+ endif
+ repeat
+  |Operator|
+  :Enter or edit notice content;\nselect affected Users or Hubs;
+  |System|
+  :Validate content and target scope;
+  if (Content and targets valid?) then (yes)
+   :Display notice preview\nand selected audience;
+  else (no)
+   :Identify required corrections;
+  endif
+ repeat while (Corrections required?) is (yes) not (no)
+ |Operator|
+ if (Confirm publication?) then (yes)
+  |System|
+  :Save content, targets\nand Published status;
+  :Make notice available\nto the selected audience;
+  :Display publication confirmation;
+ else (no)
+  |Operator|
+  :Exit without publishing the proposed changes;
+ endif
+ stop
+@enduml
+</pre></details></article><article data-search="AD13 | Run and Compare What If Scenarios US21 | FR44-FR45" id="AD13">
+<h2>AD13 | Run and Compare What If Scenarios</h2><p>US21 | FR44-FR45</p>
+<a href="svg/AD13_Run_and_Compare_What_If_Scenarios.svg" target="_blank"><img loading="lazy" src="svg/AD13_Run_and_Compare_What_If_Scenarios.svg" alt="AD13 | Run and Compare What If Scenarios"></a>
+<nav><a href="puml/AD13_Run_and_Compare_What_If_Scenarios.puml" download>PlantUML source</a><a href="png/AD13_Run_and_Compare_What_If_Scenarios.png" download>PNG</a><a href="svg/AD13_Run_and_Compare_What_If_Scenarios.svg" download>SVG</a></nav>
+<details><summary>Show standalone PlantUML code</summary><pre>@startuml AD13_Run_and_Compare_What_If_Scenarios
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD13 | Run and Compare What If Scenarios
+caption US21 | FR44-FR45
+|Operator|
+start
+repeat
+ repeat
+  |Operator|
+  :Configure scope, period, events\nand scenario parameters;
+  |System|
+  :Validate configuration; if valid,\nread a consistent baseline snapshot;
+  if (Valid inputs AND\nrequired data available?) then (yes)
+   |Isolated Simulation|
+   :Create context from snapshot\nand selected time horizon;
+   |System|
+   :Show baseline reference\nand readiness to run;
+  else (no)
+   :Identify invalid or missing inputs;
+  endif
+  |Operator|
+ repeat while (Correct inputs or retry data retrieval?) is (yes) not (no)
+ |System|
+ if (Scenario ready?) then (yes)
+  |Operator|
+  if (Run scenario?) then (yes)
+   |Isolated Simulation|
+   :Evaluate baseline without injected events;
+   :Evaluate event scenario from the\nsame snapshot and time horizon;
+   if (Run successful?) then (yes)
+    |System|
+    :Compare availability and service capacity;
+    :Generate rule-based recommendations;
+    |Isolated Simulation|
+    :Store results and recommendations\nin simulation context only;
+    |System|
+    :Display comparison and recommendations;
+   else (no)
+    |System|
+    :Identify run failure; offer correction / retry;
+   endif
+  endif
+ endif
+ |Operator|
+repeat while (Correct, retry or adjust and rerun?) is (yes) not (no)
+stop
+legend bottom
+Operational network data is READ ONLY throughout this workflow.
+Baseline and scenario use the same starting snapshot and time horizon.
+Recommendations are displayed; no live operational change is applied.
+endlegend
+@enduml
+</pre></details></article></main><script>document.querySelector('#search').addEventListener('input',e=>{let q=e.target.value.trim().toLowerCase();document.querySelectorAll('article').forEach(a=>a.hidden=!a.dataset.search.toLowerCase().includes(q))});document.querySelectorAll('.quick a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{document.querySelector('#search').value='';document.querySelectorAll('article').forEach(x=>x.hidden=false)}));</script></html>

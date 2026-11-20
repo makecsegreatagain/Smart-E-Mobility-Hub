@@ -1,0 +1,93 @@
+@startuml SD20_Operate_Charging_Sessions
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD20 | Operate Charging Sessions
+caption US22 | FR46 (optional in FR list)
+actor "Operator" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Service" as S #E0F3E9
+database "Logical Data Store" as D #F0E6FA
+note over A, UI: Operator can identify the charging session and its assigned charging point.
+
+A -> UI: Open assigned session; verify physical or simulated connection
+UI -> S: Read assigned charging point and session
+S -> D: Get session and charging-point status
+D --> S: Current status
+S --> UI: Connection and start conditions
+UI --> A: Show session details
+A -> UI: Confirm connection and record start
+UI -> S: Validate connection and charging-point availability
+alt Connection unconfirmed or point unavailable
+ S --> UI: Explain issue; block charging start
+ UI --> A: Display rejection
+else Start conditions satisfied
+ S -> D: Record start; mark session Charging; update charging point
+ D --> S: Start recorded
+ S --> UI: Session charging
+ UI --> A: Display charging status
+ alt Normal stop
+  A -> UI: Record normal stop
+  UI -> S: Stop session normally
+  S -> D: Record end and update session / point by outcome
+ else Interruption
+  A -> UI: Record interruption and point condition
+  UI -> S: Record interrupted session
+  S -> D: Mark Interrupted; update point to current condition
+ end
+ D --> S: End or interruption saved
+ S --> UI: Updated session and charging-point statuses
+ UI --> A: Show recorded outcome
+end
+note over S, D: An interrupted charging point is not automatically marked Available.
+@enduml

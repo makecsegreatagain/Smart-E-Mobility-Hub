@@ -1,0 +1,137 @@
+@startuml AD03_Vehicle_Rental_Lifecycle
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD03 | Vehicle Rental Lifecycle
+caption US04 + US07 + US08 + US09 + US10 | FR09-FR10, FR15-FR23
+|User|
+start
+repeat
+ :Choose ONE operation for this pass:\nReserve, View / Cancel, Pickup, Extend or Return;
+ if (Selected operation: Reserve?) then (US07)
+  :Enter pickup time, pickup / return Hubs\nand rental period; select a vehicle;
+  |System|
+  :Check availability, battery and return Hub;\nshow pickup window and simulated quotation;
+  |User|
+  if (Confirm feasible quoted terms?) then (yes)
+   |System|
+   :If terms changed, require renewed confirmation;\nrun I01 after current terms are accepted;
+   if (Full resource package held?) then (yes)
+    :Save booking and accepted pricing terms;\ngenerate confirmation;
+   else (no)
+    :Release new holds and show conflict;
+   endif
+  endif
+ endif
+ |User|
+ if (Selected operation: View / Cancel?) then (US04)
+  :Open booking and service history;
+  |System|
+  :Show current / previous reservations,\nservice details and statuses;
+  |User|
+  if (Confirm cancellation?) then (yes)
+   |System|
+   :Recheck ownership and unused eligibility;
+   if (Eligible?) then (yes)
+    :Cancel and release reserved resources;
+   else (no)
+    :Show restriction and current status;
+   endif
+  endif
+ endif
+ |User|
+ if (Selected operation: Pickup?) then (US08)
+  :Open reservation and request pickup;
+  |System|
+  :Validate Hub, vehicle, reservation\nand pickup window;
+  |User|
+  if (Eligible and pickup confirmed?) then (yes)
+   |System|
+   :Revalidate; if valid, record pickup, activate\nrental and mark vehicle In Use; else block start;
+  endif
+ endif
+ |User|
+ if (Selected operation: Extend?) then (US09 optional)
+  :Select eligible active rental; enter new end time;
+  |System|
+  :Check additional availability;\nshow additional simulated cost;
+  |User|
+  if (Accept feasible extension quote?) then (yes)
+   |System|
+   :I01: recheck and hold additional resources;
+   if (Successful?) then (yes)
+    :Update end time and extension pricing;
+   else (no)
+    :Release new holds; keep original terms;
+   endif
+  endif
+ endif
+ |User|
+ if (Selected operation: Return?) then (US10)
+  |User|
+  :Choose return Hub for active rental;
+  |System|
+  :Check Hub eligibility and parking capacity;
+  |User|
+  if (Confirm feasible return?) then (yes)
+   |System|
+   :Revalidate return and required capacity;
+   if (Return valid?) then (yes)
+    :Close rental; update vehicle / Hub resources;\nshow final charge using accepted terms;
+   else (no)
+    :Explain issue; keep rental active;
+   endif
+  endif
+ endif
+ |User|
+repeat while (Perform another operation?) is (yes) not (no)
+stop
+@enduml

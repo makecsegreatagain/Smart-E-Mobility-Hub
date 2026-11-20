@@ -1,0 +1,91 @@
+@startuml SD05_Personal_Notifications
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD05 | Personal Notifications
+caption US06 | FR13-FR14
+actor "User" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Service" as S #E0F3E9
+database "Logical Data Store" as D #F0E6FA
+
+opt Relevant service event occurs (independent background trigger)
+ S -> S: Generate notification for affected User
+ S -> D: Store service confirmation, change, warning or incident update
+ D --> S: Notification stored
+end
+loop Until notifications load or User exits
+ A -> UI: Open or retry notification inbox
+ UI -> S: List notifications addressed to this User
+ S -> D: Read current and previous personal notifications
+ alt Retrieval fails
+  D --> S: Retrieval error
+  S --> UI: Explain issue; offer retry
+  UI --> A: Display error
+ else Retrieval succeeds
+  D --> S: Notification list
+  S --> UI: Inbox contents
+  alt Inbox empty
+   UI --> A: Display empty inbox
+  else Notifications available
+   UI --> A: Display current and previous notifications
+   A -> UI: Select a notification
+   UI -> S: Get owned notification details
+   S -> D: Read selected notification
+   D --> S: Details
+   S --> UI: Details
+   UI --> A: Display notification details
+  end
+ end
+end
+@enduml

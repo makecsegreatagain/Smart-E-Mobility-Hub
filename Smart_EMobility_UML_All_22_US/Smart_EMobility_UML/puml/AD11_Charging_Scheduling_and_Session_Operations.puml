@@ -1,0 +1,101 @@
+@startuml AD11_Charging_Scheduling_and_Session_Operations
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD11 | Charging Scheduling and Session Operations
+caption US19 + US22 | FR41-FR42, FR46
+|Operator|
+start
+if (Allocate or adjust charging slots?) then (US19)
+ :Select Hub and planning interval;
+ |System|
+ :Propose allocations using battery, deadlines,\ncompatibility and confirmed commitments;
+ :Show unallocatable requests separately as Pending;
+ repeat
+  |Operator|
+  :Review; accept proposal or adjust allocations;
+  |System|
+  :Identify affected reservations and flag conflicts;
+  |Operator|
+  :Confirm proposed schedule;
+  |System|
+  :I01: recheck and hold complete allocation;
+  if (Allocation valid and full holds succeed?) then (yes)
+   :Save and display updated schedule;
+  else (no)
+   :Reject update; release new holds;\nshow conflicts and affected reservations;
+  endif
+  |Operator|
+ repeat while (Review rejected update again?) is (yes) not (no)
+else (existing session: US22)
+ :Open session and assigned point;\nverify vehicle connection;
+ :Confirm connection and record start;
+ |System|
+ :Validate connection and point availability;
+ if (Start conditions satisfied?) then (yes)
+  :Record start; mark session Charging;\nupdate charging-point status;
+  |Operator|
+  if (Normal stop?) then (yes)
+   :Record normal stop;
+   |System|
+   :Record end; update session and point\naccording to outcome;
+  else (interruption)
+   |Operator|
+   :Record interruption and point condition;
+   |System|
+   :Mark session Interrupted;\nupdate point to its actual condition;
+  endif
+ else (no)
+  :Explain issue; block start;
+ endif
+endif
+stop
+@enduml

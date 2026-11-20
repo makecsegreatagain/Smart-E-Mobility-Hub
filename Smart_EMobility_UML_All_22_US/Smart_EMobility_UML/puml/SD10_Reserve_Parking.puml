@@ -1,0 +1,98 @@
+@startuml SD10_Reserve_Parking
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD10 | Reserve Parking
+caption US11 | FR24-FR25
+actor "User" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Reservation Service" as S #E0F3E9
+control "Resource Coordinator\n(I01)" as R #FFF0BE
+database "Logical Data Store" as D #F0E6FA
+
+loop Until reservation succeeds or User exits
+ A -> UI: Enter vehicle, Hub and full parking interval
+ UI -> S: Check capacity for the full interval
+ S -> D: Read parking availability and overlapping commitments
+ D --> S: Availability
+ alt Parking initially available
+  S --> UI: Available parking option
+  UI --> A: Review option
+  opt User confirms
+   A -> UI: Confirm parking reservation
+   UI -> S: Confirm selected interval
+   ref over S, R: I01 - recheck and hold required parking capacity
+   alt Full hold succeeds
+    S -> D: Record confirmed parking reservation
+    D --> S: Reservation reference and interval
+    S --> UI: Confirmed reservation
+   else Capacity conflict at confirmation (EP09)
+    R --> S: Conflict; release new holds
+    S --> UI: Explain conflict
+   end
+   UI --> A: Show result
+  end
+ else Capacity unavailable (EP09)
+  S --> UI: Explain full-interval capacity conflict
+  UI --> A: Revise request or ask for alternatives
+ end
+ opt Conflict at EP09 and User requests alternatives
+  A -> UI: Request alternatives
+  UI -> S: E01 - find feasible Hubs or time slots
+  S -> D: Check alternatives against the same requirements
+  D --> S: Feasible options or none
+  S --> UI: Alternatives; no new holds
+  UI --> A: Select option and recheck, dismiss, or revise criteria
+ end
+end
+@enduml

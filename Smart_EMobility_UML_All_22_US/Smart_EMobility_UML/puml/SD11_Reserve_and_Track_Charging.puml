@@ -1,0 +1,108 @@
+@startuml SD11_Reserve_and_Track_Charging
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD11 | Reserve and Track Charging
+caption US12 | FR26-FR28
+actor "User" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Reservation Service" as S #E0F3E9
+control "Resource Coordinator\n(I01)" as R #FFF0BE
+database "Logical Data Store" as D #F0E6FA
+
+alt New charging reservation
+ loop Until booked or User exits
+  A -> UI: Enter vehicle, Hub and preferred interval
+  UI -> S: Check charger compatibility, availability and parking
+  S -> D: Read both resource calendars and vehicle compatibility
+  D --> S: Feasible package or conflict
+  alt Suitable charger and parking exist
+   S --> UI: Suitable charging option
+   UI --> A: Review option
+   opt User confirms
+    A -> UI: Confirm charging reservation
+    UI -> S: Reserve charger and required parking together
+    ref over S, R: I01 - hold both resources together, or neither
+    alt Full package held
+     S -> D: Record charging reservation and paired holds
+     D --> S: Reservation confirmed
+     S --> UI: Confirmed schedule
+    else Resource conflict (EP10)
+     R --> S: Release any new partial holds
+     S --> UI: Explain conflict
+    end
+    UI --> A: Show result
+   end
+  else Charger or parking unavailable (EP10)
+   S --> UI: Explain conflict
+   UI --> A: Revise request or request alternatives
+  end
+  opt Conflict at EP10 and User asks for alternatives
+   A -> UI: Request alternatives
+   UI -> S: E01 - check other Hubs or time slots
+   S --> UI: Feasible alternatives or none; no holds
+   UI --> A: Select option and recheck, or dismiss
+  end
+ end
+else Existing reservation
+ A -> UI: Open owned charging reservation
+end
+opt User views schedule or session
+ A -> UI: View charging progress
+ UI -> S: Get schedule, current status and estimated completion
+ S -> D: Read owned reservation and progress
+ D --> S: Available information and missing fields
+ S --> UI: Interval, status, ETA when available; mark missing progress
+ UI --> A: Display charging details
+end
+@enduml

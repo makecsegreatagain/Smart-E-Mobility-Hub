@@ -1,0 +1,90 @@
+@startuml SD16_Review_Vehicle_Transfers
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD16 | Review Vehicle Transfers
+caption US18 | FR39-FR40
+actor "Operator" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Reservation Service" as S #E0F3E9
+control "Resource Coordinator\n(I01)" as R #FFF0BE
+database "Logical Data Store" as D #F0E6FA
+
+A -> UI: Open proposed vehicle transfer
+UI -> S: Read transfer details
+S -> D: Get vehicles, commitments, source and destination capacity
+D --> S: Current transfer context
+S --> UI: Proposal and resource conditions
+UI --> A: Display proposal for decision
+alt Operator rejects
+ A -> UI: Reject proposal
+ UI -> S: Record rejection
+ S -> D: Save rejection decision
+ D --> S: Saved
+ S --> UI: Rejected proposal
+else Operator approves
+ A -> UI: Approve proposal
+ UI -> S: Validate approval against current conditions
+ ref over S, R: I01 - recheck vehicles, commitments and destination capacity
+ alt Full resource package held
+  S -> D: Save approval and associated resource holds
+  D --> S: Approval saved
+  S --> UI: Approved proposal
+ else Vehicle unavailable or destination capacity insufficient
+  R --> S: Release new holds; preserve existing commitments
+  S --> UI: Explain conflict; no approval recorded
+ end
+end
+UI --> A: Display decision result
+note over S, D: Approval does not imply that physical vehicle transfer has completed.
+@enduml

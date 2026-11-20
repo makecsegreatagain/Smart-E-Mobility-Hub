@@ -1,0 +1,102 @@
+@startuml AD13_Run_and_Compare_What_If_Scenarios
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+title AD13 | Run and Compare What If Scenarios
+caption US21 | FR44-FR45
+|Operator|
+start
+repeat
+ repeat
+  |Operator|
+  :Configure scope, period, events\nand scenario parameters;
+  |System|
+  :Validate configuration; if valid,\nread a consistent baseline snapshot;
+  if (Valid inputs AND\nrequired data available?) then (yes)
+   |Isolated Simulation|
+   :Create context from snapshot\nand selected time horizon;
+   |System|
+   :Show baseline reference\nand readiness to run;
+  else (no)
+   :Identify invalid or missing inputs;
+  endif
+  |Operator|
+ repeat while (Correct inputs or retry data retrieval?) is (yes) not (no)
+ |System|
+ if (Scenario ready?) then (yes)
+  |Operator|
+  if (Run scenario?) then (yes)
+   |Isolated Simulation|
+   :Evaluate baseline without injected events;
+   :Evaluate event scenario from the\nsame snapshot and time horizon;
+   if (Run successful?) then (yes)
+    |System|
+    :Compare availability and service capacity;
+    :Generate rule-based recommendations;
+    |Isolated Simulation|
+    :Store results and recommendations\nin simulation context only;
+    |System|
+    :Display comparison and recommendations;
+   else (no)
+    |System|
+    :Identify run failure; offer correction / retry;
+   endif
+  endif
+ endif
+ |Operator|
+repeat while (Correct, retry or adjust and rerun?) is (yes) not (no)
+stop
+legend bottom
+Operational network data is READ ONLY throughout this workflow.
+Baseline and scenario use the same starting snapshot and time horizon.
+Recommendations are displayed; no live operational change is applied.
+endlegend
+@enduml

@@ -1,0 +1,376 @@
+[
+  {
+    "id": "SD01",
+    "name": "Account Management",
+    "stories": [
+      "US01"
+    ],
+    "fr": "FR01-FR03",
+    "kind": "sequence",
+    "file": "SD01_Account_Management",
+    "precondition": "Registration is available to Users; Operators use assigned accounts."
+  },
+  {
+    "id": "SD02",
+    "name": "Hub Discovery and Journey Planning",
+    "stories": [
+      "US02",
+      "US03"
+    ],
+    "fr": "FR04-FR08",
+    "kind": "sequence",
+    "file": "SD02_Hub_Discovery_and_Journey_Planning",
+    "precondition": "User can access search and provide journey inputs; searching does not reserve resources."
+  },
+  {
+    "id": "SD03",
+    "name": "Booking History and Cancellation",
+    "stories": [
+      "US04"
+    ],
+    "fr": "FR09-FR10",
+    "kind": "sequence",
+    "file": "SD03_Booking_History_and_Cancellation",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD04",
+    "name": "Report and Track Incident",
+    "stories": [
+      "US05"
+    ],
+    "fr": "FR11-FR12",
+    "kind": "sequence",
+    "file": "SD04_Report_and_Track_Incident",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD05",
+    "name": "Personal Notifications",
+    "stories": [
+      "US06"
+    ],
+    "fr": "FR13-FR14",
+    "kind": "sequence",
+    "file": "SD05_Personal_Notifications",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD06",
+    "name": "Reserve Vehicle",
+    "stories": [
+      "US07"
+    ],
+    "fr": "FR15-FR17",
+    "kind": "sequence",
+    "file": "SD06_Reserve_Vehicle",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD07",
+    "name": "Pick Up Vehicle",
+    "stories": [
+      "US08"
+    ],
+    "fr": "FR18-FR19",
+    "kind": "sequence",
+    "file": "SD07_Pick_Up_Vehicle",
+    "precondition": "User has a reservation awaiting pickup; leaving before confirmation does not activate it."
+  },
+  {
+    "id": "SD08",
+    "name": "Extend Active Rental",
+    "stories": [
+      "US09"
+    ],
+    "fr": "FR20-FR21 (optional use case)",
+    "kind": "sequence",
+    "file": "SD08_Extend_Active_Rental",
+    "precondition": "User has an active rental eligible for extension; US09 is optional in the use-case detail."
+  },
+  {
+    "id": "SD09",
+    "name": "Return Vehicle",
+    "stories": [
+      "US10"
+    ],
+    "fr": "FR22-FR23",
+    "kind": "sequence",
+    "file": "SD09_Return_Vehicle",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD10",
+    "name": "Reserve Parking",
+    "stories": [
+      "US11"
+    ],
+    "fr": "FR24-FR25",
+    "kind": "sequence",
+    "file": "SD10_Reserve_Parking",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD11",
+    "name": "Reserve and Track Charging",
+    "stories": [
+      "US12"
+    ],
+    "fr": "FR26-FR28",
+    "kind": "sequence",
+    "file": "SD11_Reserve_and_Track_Charging",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD12",
+    "name": "Network Dashboard and Usage Statistics",
+    "stories": [
+      "US13",
+      "US15"
+    ],
+    "fr": "FR29-FR30, FR33-FR34",
+    "kind": "sequence",
+    "file": "SD12_Network_Dashboard_and_Usage_Statistics",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD13",
+    "name": "Manage Service Incidents",
+    "stories": [
+      "US14"
+    ],
+    "fr": "FR31-FR32",
+    "kind": "sequence",
+    "file": "SD13_Manage_Service_Incidents",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD14",
+    "name": "Manage Hubs and Services",
+    "stories": [
+      "US16"
+    ],
+    "fr": "FR35-FR36",
+    "kind": "sequence",
+    "file": "SD14_Manage_Hubs_and_Services",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD15",
+    "name": "Configure Prototype Tariffs",
+    "stories": [
+      "US17"
+    ],
+    "fr": "FR37-FR38 (optional)",
+    "kind": "sequence",
+    "file": "SD15_Configure_Prototype_Tariffs",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD16",
+    "name": "Review Vehicle Transfers",
+    "stories": [
+      "US18"
+    ],
+    "fr": "FR39-FR40",
+    "kind": "sequence",
+    "file": "SD16_Review_Vehicle_Transfers",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD17",
+    "name": "Allocate and Adjust Charging",
+    "stories": [
+      "US19"
+    ],
+    "fr": "FR41-FR42",
+    "kind": "sequence",
+    "file": "SD17_Allocate_and_Adjust_Charging",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "SD18",
+    "name": "Manage Targeted Service Notices",
+    "stories": [
+      "US20"
+    ],
+    "fr": "FR43 (optional)",
+    "kind": "sequence",
+    "file": "SD18_Manage_Targeted_Service_Notices",
+    "precondition": "Operator is signed in and permitted to manage service notices."
+  },
+  {
+    "id": "SD19",
+    "name": "Run and Compare What If Scenarios",
+    "stories": [
+      "US21"
+    ],
+    "fr": "FR44-FR45",
+    "kind": "sequence",
+    "file": "SD19_Run_and_Compare_What_If_Scenarios",
+    "precondition": "Operator is signed in and can simulate the selected network scope."
+  },
+  {
+    "id": "SD20",
+    "name": "Operate Charging Sessions",
+    "stories": [
+      "US22"
+    ],
+    "fr": "FR46 (optional in FR list)",
+    "kind": "sequence",
+    "file": "SD20_Operate_Charging_Sessions",
+    "precondition": "Operator can identify the charging session and its assigned charging point."
+  },
+  {
+    "id": "AD01",
+    "name": "Account Management",
+    "stories": [
+      "US01"
+    ],
+    "fr": "FR01-FR03",
+    "kind": "activity",
+    "file": "AD01_Account_Management",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD02",
+    "name": "Hub Discovery and Journey Planning",
+    "stories": [
+      "US02",
+      "US03"
+    ],
+    "fr": "FR04-FR08",
+    "kind": "activity",
+    "file": "AD02_Hub_Discovery_and_Journey_Planning",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD03",
+    "name": "Vehicle Rental Lifecycle",
+    "stories": [
+      "US04",
+      "US07",
+      "US08",
+      "US09",
+      "US10"
+    ],
+    "fr": "FR09-FR10, FR15-FR23",
+    "kind": "activity",
+    "file": "AD03_Vehicle_Rental_Lifecycle",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD04",
+    "name": "Incident Reporting and Management",
+    "stories": [
+      "US05",
+      "US14"
+    ],
+    "fr": "FR11-FR12, FR31-FR32",
+    "kind": "activity",
+    "file": "AD04_Incident_Reporting_and_Management",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD05",
+    "name": "Personal Notifications",
+    "stories": [
+      "US06"
+    ],
+    "fr": "FR13-FR14",
+    "kind": "activity",
+    "file": "AD05_Personal_Notifications",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD06",
+    "name": "Parking and Charging Reservations",
+    "stories": [
+      "US11",
+      "US12"
+    ],
+    "fr": "FR24-FR28",
+    "kind": "activity",
+    "file": "AD06_Parking_and_Charging_Reservations",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD07",
+    "name": "Network Dashboard and Usage Statistics",
+    "stories": [
+      "US13",
+      "US15"
+    ],
+    "fr": "FR29-FR30, FR33-FR34",
+    "kind": "activity",
+    "file": "AD07_Network_Dashboard_and_Usage_Statistics",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD08",
+    "name": "Manage Hubs and Services",
+    "stories": [
+      "US16"
+    ],
+    "fr": "FR35-FR36",
+    "kind": "activity",
+    "file": "AD08_Manage_Hubs_and_Services",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD09",
+    "name": "Configure Prototype Tariffs",
+    "stories": [
+      "US17"
+    ],
+    "fr": "FR37-FR38 (optional)",
+    "kind": "activity",
+    "file": "AD09_Configure_Prototype_Tariffs",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD10",
+    "name": "Review Vehicle Transfers",
+    "stories": [
+      "US18"
+    ],
+    "fr": "FR39-FR40",
+    "kind": "activity",
+    "file": "AD10_Review_Vehicle_Transfers",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD11",
+    "name": "Charging Scheduling and Session Operations",
+    "stories": [
+      "US19",
+      "US22"
+    ],
+    "fr": "FR41-FR42, FR46",
+    "kind": "activity",
+    "file": "AD11_Charging_Scheduling_and_Session_Operations",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD12",
+    "name": "Manage Targeted Service Notices",
+    "stories": [
+      "US20"
+    ],
+    "fr": "FR43 (optional)",
+    "kind": "activity",
+    "file": "AD12_Manage_Targeted_Service_Notices",
+    "precondition": "Actor is signed in and authorized for this operation."
+  },
+  {
+    "id": "AD13",
+    "name": "Run and Compare What If Scenarios",
+    "stories": [
+      "US21"
+    ],
+    "fr": "FR44-FR45",
+    "kind": "activity",
+    "file": "AD13_Run_and_Compare_What_If_Scenarios",
+    "precondition": "Actor is signed in and authorized for this operation."
+  }
+]

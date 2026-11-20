@@ -1,0 +1,87 @@
+@startuml SD03_Booking_History_and_Cancellation
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam NoteBackgroundColor #FFF4CC
+skinparam NoteBorderColor #B88619
+skinparam NoteFontSize 13
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam sequence {
+ ArrowThickness 2
+ LifeLineBorderColor #496A81
+ LifeLineBorderThickness 2
+ ParticipantBorderColor #234E70
+ ParticipantBackgroundColor #DDEEFF
+ ParticipantFontStyle bold
+ ParticipantPadding 18
+ BoxPadding 12
+ GroupBorderColor #355873
+ GroupBorderThickness 2
+ GroupBackgroundColor #F5F8FC
+ GroupHeaderFontColor #153C58
+ GroupFontStyle bold
+ DividerBackgroundColor #DDEEFF
+ DividerBorderColor #234E70
+}
+skinparam activity {
+ BackgroundColor #E5F1FF
+ BorderColor #234E70
+ BorderThickness 2
+ FontSize 15
+ DiamondBackgroundColor #FFF0BE
+ DiamondBorderColor #976B13
+ StartColor #16756B
+ EndColor #16756B
+ BarColor #16756B
+}
+skinparam swimlane {
+ BorderColor #72899B
+ BorderThickness 2
+ TitleBackgroundColor #E8F2FA
+ TitleFontSize 16
+ TitleFontStyle bold
+}
+skinparam maxMessageSize 250
+autonumber
+hide footbox
+title SD03 | Booking History and Cancellation
+caption US04 | FR09-FR10
+actor "User" as A #DCEBFA
+boundary "Web Interface" as UI #DDEEFF
+participant "Service" as S #E0F3E9
+database "Logical Data Store" as D #F0E6FA
+
+A -> UI: Open bookings and service history
+UI -> S: List owned current and previous reservations
+S -> D: Read owned reservations and statuses
+D --> S: Reservation list
+S --> UI: Details and current statuses
+UI --> A: Display history
+opt User selects a reservation
+ A -> UI: View reservation details
+ UI --> A: Show details and cancellation option if eligible
+ opt User confirms cancellation
+  A -> UI: Confirm cancellation
+  UI -> S: Cancel selected owned reservation
+  S -> D: Recheck unused status and eligibility
+  D --> S: Current status and resource commitments
+  alt Still eligible and unused
+   S -> D: Mark cancelled and release associated holds together
+   D --> S: Cancellation saved
+   S -> S: Generate booking-change notification (US06)
+   S --> UI: Cancellation confirmation
+  else Used or otherwise ineligible
+   S --> UI: Explain restriction and current status
+  end
+  UI --> A: Display result
+ end
+end
+@enduml

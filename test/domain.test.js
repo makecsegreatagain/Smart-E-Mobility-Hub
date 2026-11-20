@@ -1,0 +1,130 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+let domain;
+try { domain = require('../ui/domain.js'); } catch {}
+
+test('hub discovery filters by location and service availability', () => {
+  assert.equal(typeof domain?.filterHubs, 'function', 'domain should expose filterHubs');
+  const hubs = [
+    { name: 'HCMUT Main Campus', location: 'District 10', status: 'Open', service: 'All services active' },
+    { name: 'VNU Central Library', location: 'Thu Duc', status: 'Open', service: 'Restrict parking' },
+    { name: 'Metro Suoi Tien', location: 'Thu Duc', status: 'Suspended', service: 'All services active' }
+  ];
+  assert.deepEqual(domain.filterHubs(hubs, { query: 'thu duc', service: 'Parking' }).map(h => h.name), []);
+  assert.deepEqual(domain.filterHubs(hubs, { query: '', service: 'Vehicle rentals' }).map(h => h.name), ['HCMUT Main Campus', 'VNU Central Library']);
+});
+
+test('default hub catalog adds locations without overwriting saved hubs', () => {
+  assert.equal(domain.demoHubs.length, 11);
+  assert.equal(new Set(domain.demoHubs.map(h => h.name)).size, 11);
+  assert.ok(domain.demoHubs.every(h => h.lat >= 10.70 && h.lat <= 10.95 && h.lon >= 106.55 && h.lon <= 106.90));
+  const saved = [{ name: 'HCMUT Main Campus', location: 'Edited', vehicles: 99 }, { name: 'Custom Hub', location: 'District 5' }];
+  const defaults = [{ name: 'HCMUT Main Campus', location: 'Original' }, { name: 'Ben Thanh Station', location: 'District 1' }];
+  assert.deepEqual(domain.mergeHubs(saved, defaults), [...saved, defaults[1]]);
+});
+
+test('charging allocator respects connector compatibility and occupied time slots', () => {
+  assert.equal(typeof domain?.allocateChargingSlots, 'function', 'domain should expose allocateChargingSlots');
+  const requests = [
+    { id: 'low', vehicle: 'EV-low', battery: 12, connector: 'Type 2', start: '10:00', end: '11:00' },
+    { id: 'ccs', vehicle: 'EV-ccs', battery: 20, connector: 'CCS', start: '10:00', end: '11:00' }
+  ];
+  const chargers = [{ id: 'CP-1', connector: 'Type 2' }, { id: 'CP-2', connector: 'CCS' }];
+  const slots = domain.allocateChargingSlots(requests, chargers, [{ charger: 'CP-1', start: '10:00', end: '11:00' }]);
+  assert.deepEqual(slots.map(x => [x.id, x.charger]), [['ccs', 'CP-2']]);
+});
+
+test('charging allocator prioritizes earlier use when battery levels match', () => {
+  const requests = [
+    { id: 'later', battery: 18, next: '2026-11-20T16:00:00Z', connector: 'Type 2', start: '10:00', end: '11:00' },
+    { id: 'sooner', battery: 18, next: '2026-11-20T12:00:00Z', connector: 'Type 2', start: '10:00', end: '11:00' }
+  ];
+  const assigned = domain.allocateChargingSlots(requests, [{ id: 'CP-1', connector: 'Type 2' }]);
+  assert.equal(assigned[0].id, 'sooner');
+});
+
+test('what-if projections use hub capacity and leave source state unchanged', () => {
+  const hubs = [{ name: 'Metro', vehicles: 20, availableVehicles: 8, parking: 10, occupiedParking: 6, chargers: 4, availableChargers: 2 }];
+  const before = structuredClone(hubs);
+  const result = domain.simulateScenario(hubs, 'Metro arrival surge', 'Metro', 50);
+  assert.deepEqual(hubs, before);
+  assert.equal(result.baselineUtilization, 60);
+  assert.equal(result.projectedUtilization, 80);
+  assert.ok(result.projectedAvailableVehicles < result.baselineAvailableVehicles);
+});
+
+test('charger outage projection reduces available chargers without changing other hubs', () => {
+  const hubs = [
+    { name: 'A', vehicles: 10, availableVehicles: 5, parking: 10, occupiedParking: 4, chargers: 4, availableChargers: 3 },
+    { name: 'B', vehicles: 8, availableVehicles: 4, parking: 8, occupiedParking: 2, chargers: 2, availableChargers: 2 }
+  ];
+  const result = domain.simulateScenario(hubs, 'Charger outage', 'A', 30);
+  assert.equal(result.projectedAvailableChargers, 0);
+  assert.equal(result.networkAvailableVehicles, 9);
+});
+
+test('route estimates calculate distance, time, and battery from coordinates', () => {
+  assert.equal(typeof domain?.estimateRoute, 'function', 'domain should expose estimateRoute');
+  const route = domain.estimateRoute({ lat: 10.77, lon: 106.66 }, { lat: 10.85, lon: 106.77 });
+  assert.ok(route.distanceKm > 0);
+  assert.equal(route.minutes, Math.ceil(route.distanceKm / 15 * 60));
+  assert.equal(route.batteryPercent, Math.ceil(route.distanceKm * 5));
+});
+
+test('usage statistics aggregate actual reservation state with a hub filter', () => {
+  assert.equal(typeof domain?.summarizeReservations, 'function', 'domain should expose summarizeReservations');
+  const reservations = [
+    { hub: 'HCMUT', type: 'Vehicle rental · demo', status: 'Confirmed', createdAt: new Date().toISOString() },
+    { hub: 'HCMUT', type: 'Parking · EV', status: 'Completed', createdAt: new Date().toISOString() },
+    { hub: 'VNU', type: 'Charging · Type 2', status: 'Confirmed', createdAt: new Date().toISOString() }
+  ];
+  assert.deepEqual(domain.summarizeReservations(reservations, 'HCMUT'), { trips: 1, parking: 1, charging: 0, confirmed: 1, completed: 1, cancelled: 0 });
+});
+
+test('usage statistics apply the selected date window', () => {
+  const rows = [
+    { type: 'Vehicle rental', status: 'Completed', createdAt: '2026-11-10T00:00:00Z' },
+    { type: 'Parking', status: 'Confirmed', createdAt: '2026-10-01T00:00:00Z' }
+  ];
+  assert.deepEqual(domain.summarizeReservations(rows, 'All hubs', 'Last 7 days', new Date('2026-11-13T00:00:00Z')), { trips: 1, parking: 0, charging: 0, confirmed: 0, completed: 1, cancelled: 0 });
+});
+
+test('charging slot adjustment checks the assigned compatible charger', () => {
+  assert.equal(typeof domain?.findChargingSlot, 'function', 'domain should expose findChargingSlot');
+  const item = { charger: 'CP-1 · Type 2' };
+  const slots = ['12:00–13:00', '13:00–14:00'];
+  const schedule = [{ charger: 'CP-1 · Type 2', slot: '12:00–13:00' }];
+  assert.equal(domain.findChargingSlot(item, slots, schedule), '13:00–14:00');
+});
+
+test('charging slot adjustment avoids confirmed reservations on that charger', () => {
+  const item = { charger: 'CP-1 · Type 2' };
+  const reserved = [{ charger: 'CP-1', start: '12:00', end: '13:00' }];
+  assert.equal(domain.findChargingSlot(item, ['12:00–13:00', '13:00–14:00'], [], reserved), '13:00–14:00');
+});
+
+test('unclaimed confirmed vehicle reservations expire after 15 minutes', () => {
+  const now = Date.parse('2026-11-17T10:15:00Z');
+  const rows = [
+    { status: 'Confirmed', pickupAt: '2026-11-17T10:00:00Z' },
+    { status: 'Confirmed', pickupAt: '2026-11-17T09:59:00Z' },
+    { status: 'Picked up', pickupAt: '2026-11-17T09:00:00Z' },
+    { status: 'Confirmed' }
+  ];
+
+  assert.equal(domain.expireReservations(rows, now), 1);
+  assert.deepEqual(rows.map(r => r.status), ['Confirmed', 'Expired', 'Picked up', 'Confirmed']);
+});
+
+test('charging session transitions enforce point availability and retain interruption condition', () => {
+  assert.equal(typeof domain?.transitionChargingSession, 'function', 'domain should expose transitionChargingSession');
+  const waiting = { status: 'Awaiting connection', chargerStatus: 'Available' };
+  const active = domain.transitionChargingSession(waiting, 'start');
+  assert.deepEqual(active, { status: 'Charging', chargerStatus: 'Charging' });
+  assert.throws(() => domain.transitionChargingSession({ ...waiting, chargerStatus: 'Unavailable' }, 'start'), /unavailable/);
+  assert.deepEqual(domain.transitionChargingSession(active, 'interrupt', 'Out of service'), { status: 'Interrupted', chargerStatus: 'Out of service' });
+  assert.throws(() => domain.transitionChargingSession(active, 'start'), /cannot start/);
+  assert.throws(() => domain.transitionChargingSession(active, 'pause'), /Unknown charging action/);
+  assert.throws(() => domain.transitionChargingSession(active, 'interrupt', 'Unknown'), /Invalid charging point status/);
+  assert.deepEqual(domain.transitionChargingSession(active, 'stop'), { status: 'Completed', chargerStatus: 'Available' });
+});
