@@ -4,7 +4,7 @@ const userPages = ['overview', 'find', 'journey', 'charging', 'reservations', 'h
 const operatorPages = ['network', 'alerts', 'statistics', 'hubadmin', 'transfers', 'schedule', 'tariffs', 'notices', 'sessions', 'simulation', 'account'];
 const hubLocations = MobilityDomain.demoHubs;
 const toast = document.getElementById('toast'), back = document.getElementById('modalback');
-let timer, action, previousFocus, hubMap;
+let timer, action, previousFocus, hubMap, viewMode = 'auto';
 const seed = {
   reservations: [
     { id: 1, name: 'VinFast Evo200', type: 'Vehicle rental · EV-2048', hub: 'HCMUT Main Campus', when: 'Today, 10:30–12:00', status: 'Confirmed' },
@@ -44,11 +44,20 @@ function notify(text) { state.notifications.unshift({ text, when: 'Just now', re
 function showPage(id) {
   if (!pages[id] || !(`${state.role || 'User'}` === 'Operator' ? operatorPages : userPages).includes(id)) return;
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === id));
-  document.querySelectorAll('.nav button[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === id));
+  document.querySelectorAll('.nav button[data-page], .mobile-nav button[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === id));
   document.getElementById('crumb').textContent = pages[id];
   if (id === 'hubs') { initHubMap(); requestAnimationFrame(() => hubMap?.invalidateSize()); }
   document.getElementById('sidebar').classList.remove('open'); window.scrollTo(0, 0);
 }
+function renderViewMode() {
+  const mobile = viewMode === 'mobile' || (viewMode === 'auto' && window.matchMedia('(max-width: 720px)').matches);
+  const button = document.getElementById('viewToggle');
+  document.body.classList.toggle('view-mobile', viewMode === 'mobile');
+  document.body.classList.toggle('view-desktop', viewMode === 'desktop');
+  button.querySelector('.view-label').textContent = `${mobile ? 'Desktop' : 'Mobile'} view`;
+  button.setAttribute('aria-label', `Switch to ${mobile ? 'desktop' : 'mobile'} view`);
+}
+window.matchMedia('(max-width: 720px)').addEventListener('change', () => { if (viewMode === 'auto') renderViewMode(); });
 function initHubMap() {
   const element = document.getElementById('hubMap');
   if (!element || !window.L || hubMap) return;
@@ -66,6 +75,8 @@ function renderRole() {
   toggle.setAttribute('aria-label', `Switch to ${state.role === 'User' ? 'Operator' : 'User'} demo view`);
   toggle.setAttribute('aria-pressed', String(state.role === 'Operator'));
   const label = document.querySelector('.account small'); if (label) label.textContent = state.role === 'User' ? 'Mobility user' : 'System operator';
+  const quick = state.role === 'User' ? [['overview', '⌂', 'Home'], ['hubs', '⌖', 'Hubs'], ['reservations', '▤', 'Bookings'], ['account', '◉', 'Account']] : [['network', '◫', 'Network'], ['alerts', '♧', 'Alerts'], ['schedule', 'ϟ', 'Schedule'], ['sessions', '⚡', 'Sessions']];
+  document.querySelectorAll('.mobile-nav button[data-page]').forEach((button, index) => { const [page, icon, text] = quick[index]; button.dataset.page = page; button.querySelector('.ico').textContent = icon; button.lastElementChild.textContent = text; });
   if (state.profile) for (const [key, value] of Object.entries(state.profile)) { const field = document.querySelector(`#accountForm [name="${key}"]`); if (field) field.value = value; }
   if (state.tariffs) for (const [key, value] of Object.entries(state.tariffs)) { const field = document.querySelector(`#tariffForm [name="${key}"]`); if (field) field.value = value; }
 }
@@ -230,7 +241,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.page || b.dataset.go) { showPage(b.dataset.page || b.dataset.go); return; }
   if (b.id === 'menu') { document.getElementById('sidebar').classList.toggle('open'); return; }
+  if (b.id === 'mobileMore') { document.getElementById('sidebar').classList.toggle('open'); return; }
   if (b.id === 'notif') { showPage(state.role === 'User' ? 'notifications' : 'alerts'); return; }
+  if (b.id === 'viewToggle') { viewMode = viewMode === 'auto' ? (window.matchMedia('(max-width: 720px)').matches ? 'desktop' : 'mobile') : viewMode === 'mobile' ? 'desktop' : 'mobile'; renderViewMode(); if (hubMap) requestAnimationFrame(() => hubMap.invalidateSize()); return; }
   if (b.id === 'roleToggle') { state.role = state.role === 'User' ? 'Operator' : 'User'; save(); renderRole(); showPage(state.role === 'User' ? 'overview' : 'network'); message(`${state.role} workspace`); return; }
   if (b.dataset.book) { openBooking(b.dataset.book); return; }
   if (b.dataset.cancel) { modal('Cancel reservation?', 'This releases the selected resource for other users.', 'cancel'); action = { kind: 'cancel', id: Number(b.dataset.cancel) }; return; }
@@ -359,6 +372,6 @@ document.getElementById('modalOk').onclick = () => {
   }
   save(); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications();
 };
-mountRolePages(); const departure = document.querySelector('#journey input[type="datetime-local"]'); const departureTime = new Date(Date.now() + 60 * 60_000); departure.value = new Date(departureTime.getTime() - departureTime.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); renderRole(); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderActiveSession(); renderFreshness(); renderNetwork(); renderStatistics(); setInterval(renderFreshness, 60_000); setInterval(() => { const expired = MobilityDomain.expireReservations(state.reservations); if (!expired) return; notify(`${expired} unclaimed vehicle reservation(s) expired; resources were released.`); message('Expired reservations released.'); save(); renderReservations(); renderParkingAvailability(); }, 60_000); showPage(state.role === 'User' ? 'overview' : 'network');
+mountRolePages(); const departure = document.querySelector('#journey input[type="datetime-local"]'); const departureTime = new Date(Date.now() + 60 * 60_000); departure.value = new Date(departureTime.getTime() - departureTime.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); renderRole(); renderViewMode(); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderActiveSession(); renderFreshness(); renderNetwork(); renderStatistics(); setInterval(renderFreshness, 60_000); setInterval(() => { const expired = MobilityDomain.expireReservations(state.reservations); if (!expired) return; notify(`${expired} unclaimed vehicle reservation(s) expired; resources were released.`); message('Expired reservations released.'); save(); renderReservations(); renderParkingAvailability(); }, 60_000); showPage(state.role === 'User' ? 'overview' : 'network');
 
 })();
