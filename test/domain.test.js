@@ -15,9 +15,11 @@ test('hub discovery filters by location and service availability', () => {
 });
 
 test('default hub catalog adds locations without overwriting saved hubs', () => {
-  assert.equal(domain.demoHubs.length, 11);
-  assert.equal(new Set(domain.demoHubs.map(h => h.name)).size, 11);
+  assert.equal(domain.demoHubs.length, 33);
+  assert.equal(new Set(domain.demoHubs.map(h => h.name)).size, 33);
   assert.ok(domain.demoHubs.every(h => h.lat >= 10.70 && h.lat <= 10.95 && h.lon >= 106.55 && h.lon <= 106.90));
+  assert.ok(domain.demoHubs.some(h => h.name === 'Tao Dan Park Hub'));
+  for (const school of ['HCMUS', 'UIT', 'International University', 'University of Economics and Law', 'USSH', 'HCMUTE', 'Metro National University Station']) assert.ok(domain.demoHubs.some(h => h.name.includes(school)));
   const saved = [{ name: 'HCMUT Main Campus', location: 'Edited', vehicles: 99 }, { name: 'Custom Hub', location: 'District 5' }];
   const defaults = [{ name: 'HCMUT Main Campus', location: 'Original' }, { name: 'Ben Thanh Station', location: 'District 1' }];
   assert.deepEqual(domain.mergeHubs(saved, defaults), [...saved, defaults[1]]);

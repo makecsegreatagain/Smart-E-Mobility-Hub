@@ -10,7 +10,29 @@
     { route: 'Thu Duc City Center', name: 'Thu Duc City Center', location: 'Thu Duc City', vehicles: 18, parking: 16, chargers: 6, lat: 10.8474, lon: 106.7530 },
     { route: 'Crescent Mall', name: 'Crescent Mall', location: 'District 7', vehicles: 21, parking: 24, chargers: 8, lat: 10.7298, lon: 106.7191 },
     { route: 'Cho Lon Market', name: 'Cho Lon Market', location: 'District 5', vehicles: 15, parking: 18, chargers: 4, lat: 10.7505, lon: 106.6503 },
-    { route: 'Dam Sen Park', name: 'Dam Sen Park', location: 'District 11', vehicles: 14, parking: 12, chargers: 4, lat: 10.7784, lon: 106.6358 }
+    { route: 'Dam Sen Park', name: 'Dam Sen Park', location: 'District 11', vehicles: 14, parking: 12, chargers: 4, lat: 10.7784, lon: 106.6358 },
+    { route: 'Tao Dan Park Hub', name: 'Tao Dan Park Hub', location: 'District 1', vehicles: 18, parking: 12, chargers: 6, lat: 10.7742, lon: 106.6932 },
+    { route: 'Nguyen Hue Hub', name: 'Nguyen Hue Hub', location: 'District 1', vehicles: 20, parking: 10, chargers: 6, lat: 10.7747, lon: 106.7021 },
+    { route: 'Bach Dang Wharf Hub', name: 'Bach Dang Wharf Hub', location: 'District 1', vehicles: 16, parking: 10, chargers: 4, lat: 10.7692, lon: 106.7061 },
+    { route: 'Tan Dinh Market Hub', name: 'Tan Dinh Market Hub', location: 'District 1', vehicles: 16, parking: 12, chargers: 4, lat: 10.7898, lon: 106.6902 },
+    { route: 'Turtle Lake Hub', name: 'Turtle Lake Hub', location: 'District 3', vehicles: 14, parking: 8, chargers: 4, lat: 10.7843, lon: 106.6952 },
+    { route: 'Hoa Hung Station Hub', name: 'Hoa Hung Station Hub', location: 'District 10', vehicles: 20, parking: 14, chargers: 6, lat: 10.7824, lon: 106.6819 },
+    { route: 'An Dong Market Hub', name: 'An Dong Market Hub', location: 'District 5', vehicles: 16, parking: 12, chargers: 4, lat: 10.7544, lon: 106.6752 },
+    { route: 'Binh Tay Market Hub', name: 'Binh Tay Market Hub', location: 'District 6', vehicles: 14, parking: 10, chargers: 4, lat: 10.7493, lon: 106.6514 },
+    { route: 'District 4 Riverside Hub', name: 'District 4 Riverside Hub', location: 'District 4', vehicles: 16, parking: 10, chargers: 4, lat: 10.7586, lon: 106.7041 },
+    { route: 'Phu Nhuan Market Hub', name: 'Phu Nhuan Market Hub', location: 'Phu Nhuan District', vehicles: 16, parking: 12, chargers: 4, lat: 10.7993, lon: 106.6816 },
+    { route: 'Ba Chieu Market Hub', name: 'Ba Chieu Market Hub', location: 'Binh Thanh District', vehicles: 18, parking: 14, chargers: 6, lat: 10.8034, lon: 106.6979 },
+    { route: 'Van Thanh Hub', name: 'Van Thanh Hub', location: 'Binh Thanh District', vehicles: 18, parking: 12, chargers: 6, lat: 10.7983, lon: 106.7162 },
+    { route: 'Sala Urban Hub', name: 'Sala Urban Hub', location: 'Thu Duc City', vehicles: 18, parking: 14, chargers: 6, lat: 10.7736, lon: 106.7263 },
+    { route: 'Binh Trung Tay Hub', name: 'Binh Trung Tay Hub', location: 'Thu Duc City', vehicles: 14, parking: 10, chargers: 4, lat: 10.7782, lon: 106.7651 },
+    { route: 'VNU Dormitory Hub', name: 'VNU Dormitory Hub', location: 'Linh Trung, Thu Duc', vehicles: 20, parking: 16, chargers: 6, lat: 10.8724, lon: 106.7993 },
+    { route: 'HCMUS Campus Hub', name: 'HCMUS Campus Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8704, lon: 106.8002 },
+    { route: 'UIT Campus Hub', name: 'UIT Campus Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8708, lon: 106.8026 },
+    { route: 'International University Hub', name: 'International University Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8753, lon: 106.8005 },
+    { route: 'University of Economics and Law Hub', name: 'University of Economics and Law Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8704, lon: 106.7798 },
+    { route: 'USSH Thu Duc Campus Hub', name: 'USSH Thu Duc Campus Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8719, lon: 106.7992 },
+    { route: 'HCMUTE Campus Hub', name: 'HCMUTE Campus Hub', location: 'Thu Duc City', vehicles: 16, parking: 12, chargers: 4, lat: 10.8504, lon: 106.7716 },
+    { route: 'Metro National University Station Hub', name: 'Metro National University Station Hub', location: 'Linh Trung, Thu Duc', vehicles: 22, parking: 16, chargers: 6, lat: 10.8757, lon: 106.8027 }
   ];
 
   function mergeHubs(existing = [], defaults = []) {
@@ -158,7 +180,28 @@
     };
   }
 
-  const api = { demoHubs, mergeHubs, filterHubs, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario };
+  function simulateDemandScenario({ hub, scenario, availableVehicles, baselineVehicles = availableVehicles, baselineBookings = 0, bookingDelta = 0, averageSpeed = 25, weather = 'Clear' }) {
+    const weatherFactor = { Clear: 1, Rain: 0.8, Storm: 0.55 }[weather] || 1;
+    const baselineCapacity = Math.max(0, baselineVehicles) * 25 / 5;
+    let vehicles = Math.max(0, Number(availableVehicles) || 0), chargers = Math.max(0, Number(hub.availableChargers) || 0);
+    const kind = scenario.toLowerCase();
+    if (kind.includes('vehicle failure')) vehicles = Math.max(0, Math.floor(vehicles * 0.9));
+    if (kind.includes('low battery')) vehicles = Math.max(0, Math.floor(vehicles * 0.75));
+    if (kind.includes('concentration')) vehicles = Math.max(0, Math.floor(vehicles * 0.65));
+    if (kind.includes('charging demand')) chargers = Math.max(0, Math.floor(chargers * 0.5));
+    if (kind.includes('charger outage')) chargers = 0;
+    if (kind.includes('hub outage')) { vehicles = 0; chargers = 0; }
+    const capacity = vehicles * Math.max(0, Number(averageSpeed) || 0) * weatherFactor / 5;
+    let projectedBookings = Math.max(0, Math.round(Number(baselineBookings) + Number(bookingDelta)));
+    if (kind.includes('full capacity')) projectedBookings = Math.max(projectedBookings, capacity);
+    const utilization = demand => capacity ? Math.min(100, Math.round(demand / capacity * 100)) : demand ? 100 : 0;
+    const baselineUtilization = baselineCapacity ? Math.min(100, Math.round(Math.max(0, baselineBookings) / baselineCapacity * 100)) : baselineBookings ? 100 : 0;
+    const projectedUtilization = kind.includes('full capacity') ? 100 : utilization(projectedBookings);
+    const recommendation = kind.includes('hub outage') ? 'Redirect trips to another hub.' : kind.includes('charger outage') ? 'Redirect charging sessions to a compatible nearby hub.' : projectedUtilization >= 85 ? 'Add vehicles or redirect bookings to nearby hubs.' : 'Current vehicle capacity can serve the projected bookings.';
+    return { baselineVehicles, projectedVehicles: vehicles, baselineBookings, projectedBookings, baselineCapacity: Math.round(baselineCapacity), projectedCapacity: Math.round(capacity), baselineUtilization, projectedUtilization, projectedAvailableChargers: chargers, recommendation };
+  }
+
+  const api = { demoHubs, mergeHubs, filterHubs, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
   if (typeof module !== 'undefined') module.exports = api;
   root.MobilityDomain = api;
 })(globalThis);

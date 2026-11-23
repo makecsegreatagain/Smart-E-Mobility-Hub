@@ -106,6 +106,57 @@ test('ephemeral demo state is writable without creating a state file', async t =
   await assert.rejects(import('node:fs/promises').then(fs => fs.stat(dataFile)), { code: 'ENOENT' });
 });
 
+test('registration grants operator access only to configured operator emails', async t => {
+  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'] });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const register = email => fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'correct horse battery' }) });
+  const operatorResponse = await register('Operator@example.test');
+  const operator = await operatorResponse.json();
+  assert.equal(operator.role, 'Operator');
+  const userResponse = await register('user@example.test');
+  assert.equal((await userResponse.json()).role, 'User');
+});
+
+test('operator inventory and user vehicle reservations stay in sync across accounts', async t => {
+  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'] });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const signUp = async email => {
+    const response = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'correct horse battery' }) });
+    return { cookie: response.headers.get('set-cookie').split(';')[0], account: await response.json() };
+  };
+  const operator = await signUp('operator@example.test'), user = await signUp('user@example.test');
+  const request = (account, method = 'GET', body) => fetch(`${base}/api/state`, { method, headers: { cookie: account.cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const initialUserState = await (await request(user)).json();
+  assert.equal(initialUserState.hubs.length, 33);
+  assert.equal(initialUserState.hubSettings['HCMUT Main Campus'].resourceReported, true);
+  const hub = { name: 'Campus', vehicles: 4, parking: 3, chargers: 2 };
+  await request(operator, 'PUT', { hubs: [hub], hubSettings: { Campus: { resourceReported: true, availableVehicles: 2, occupiedParking: 0, chargerTypes: {} } } });
+  const userState = await (await request(user)).json();
+  assert.equal(userState.hubSettings.Campus.availableVehicles, 2);
+  userState.hubSettings.Campus.availableVehicles = 99;
+  userState.reservations.push({ id: 'r1', name: 'EV-1', type: 'Vehicle rental', hub: 'Campus', status: 'Confirmed' });
+  userState.incidents.push({ id: 'i1', title: 'Fault', detail: 'Battery warning', hub: 'Campus', status: 'Resolved' });
+  await request(user, 'PUT', userState);
+  const operatorState = await (await request(operator)).json();
+  assert.equal(operatorState.hubSettings.Campus.availableVehicles, 1);
+  assert.equal(operatorState.reservations.some(reservation => reservation.id === 'r1'), true);
+  assert.equal(operatorState.incidents.find(incident => incident.id === 'i1').status, 'Submitted');
+  operatorState.incidents[0].status = 'Resolved';
+  operatorState.incidents[0].outcome = 'Replaced battery';
+  operatorState.alerts[0].status = 'Resolved';
+  operatorState.alerts[0].outcome = 'Replaced battery';
+  await request(operator, 'PUT', operatorState);
+  const savedUserState = await (await request(user)).json();
+  assert.equal(savedUserState.incidents[0].status, 'Resolved');
+  savedUserState.reservations[0].status = 'Cancelled';
+  await request(user, 'PUT', savedUserState);
+  assert.equal((await (await request(operator)).json()).hubSettings.Campus.availableVehicles, 2);
+});
+
 test('static server exposes only demo assets, not repository documents', async t => {
   const server = createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
