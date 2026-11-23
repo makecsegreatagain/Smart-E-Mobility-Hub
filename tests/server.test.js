@@ -197,6 +197,7 @@ test('static server exposes only demo assets, not repository documents', async t
   assert.equal((await fetch(`${base}/ui/features/address-flow.mjs`)).status, 200);
   assert.equal((await fetch(`${base}/ui/features/simulation.mjs`)).status, 200);
   assert.equal((await fetch(`${base}/ui/features/user-actions.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/features/operator-actions.mjs`)).status, 200);
   assert.equal((await fetch(`${base}/ui/core/router.mjs`)).status, 200);
   assert.equal((await fetch(`${base}/ui/core/view-mode.mjs`)).status, 200);
 });

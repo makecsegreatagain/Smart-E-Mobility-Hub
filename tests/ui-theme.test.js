@@ -113,6 +113,14 @@ test('main app delegates address actions and local state to the address feature'
   assert.doesNotMatch(app, /if \(b\.id === 'findNearbyBtn'/);
 });
 
+test('main app delegates operator actions to their feature module', () => {
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(app, /from '\.\/features\/operator-actions\.mjs'/);
+  assert.match(app, /initializeOperatorActions\(/);
+  assert.match(app, /operatorActions\.confirm\(/);
+  assert.doesNotMatch(app, /if \(b\.dataset\.resolve/);
+});
+
 test('address errors are announced beside the affected journey inputs', () => {
   const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
   const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
