@@ -70,8 +70,8 @@ test('server serves the standalone UI from the project', async t => {
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /<title>.*Mobility/i);
-  assert.match(html, /<script src="domain.js"><\/script>/);
-  assert.match(html, /<script src="app.js"><\/script>/);
+  assert.match(html, /<script src="\/ui\/domain.js"><\/script>/);
+  assert.match(html, /<script type="module" src="\/ui\/app.js"><\/script>/);
   assert.match(html, /id="hubServiceFilter"/);
 });
 
@@ -138,9 +138,11 @@ test('operator inventory and user vehicle reservations stay in sync across accou
   const userState = await (await request(user)).json();
   assert.equal(userState.hubSettings.Campus.availableVehicles, 2);
   userState.hubSettings.Campus.availableVehicles = 99;
-  userState.reservations.push({ id: 'r1', name: 'EV-1', type: 'Vehicle rental', hub: 'Campus', status: 'Confirmed' });
+  userState.reservations.push({ id: 'r1', name: 'EV-1', type: 'Vehicle rental', hub: 'Campus', status: 'AwaitingPayment' });
   userState.incidents.push({ id: 'i1', title: 'Fault', detail: 'Battery warning', hub: 'Campus', status: 'Resolved' });
   await request(user, 'PUT', userState);
+  const payment = await fetch(`${base}/api/reservations/r1/pay`, { method: 'POST', headers: { cookie: user.cookie, 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(payment.status, 200);
   const operatorState = await (await request(operator)).json();
   assert.equal(operatorState.hubSettings.Campus.availableVehicles, 1);
   assert.equal(operatorState.reservations.some(reservation => reservation.id === 'r1'), true);
@@ -157,6 +159,27 @@ test('operator inventory and user vehicle reservations stay in sync across accou
   assert.equal((await (await request(operator)).json()).hubSettings.Campus.availableVehicles, 2);
 });
 
+test('vehicle inventory changes only after one successful simulated payment', async t => {
+  const server = createServer({ ephemeral: true, requireAuth: true });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const registered = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'rider@example.test', password: 'correct horse battery' }) });
+  const cookie = registered.headers.get('set-cookie').split(';')[0];
+  const request = (path, method = 'GET', body) => fetch(`${base}${path}`, { method, headers: { cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const state = await (await request('/api/state')).json();
+  const initialVehicles = state.hubSettings['HCMUT Main Campus'].availableVehicles;
+  state.reservations.push({ id: 'payment-1', name: 'Xe máy điện', type: 'Vehicle rental', hub: 'HCMUT Main Campus', status: 'AwaitingPayment', when: 'Today' });
+  assert.equal((await request('/api/state', 'PUT', state)).status, 200);
+  assert.equal((await (await request('/api/state')).json()).hubSettings['HCMUT Main Campus'].availableVehicles, initialVehicles);
+  assert.equal((await request('/api/reservations/payment-1/pay', 'POST', {})).status, 200);
+  const paidState = await (await request('/api/state')).json();
+  assert.equal(paidState.reservations[0].status, 'Confirmed');
+  assert.equal(paidState.hubSettings['HCMUT Main Campus'].availableVehicles, initialVehicles - 1);
+  assert.equal((await request('/api/reservations/payment-1/pay', 'POST', {})).status, 409);
+  assert.equal((await (await request('/api/state')).json()).hubSettings['HCMUT Main Campus'].availableVehicles, initialVehicles - 1);
+});
+
 test('static server exposes only demo assets, not repository documents', async t => {
   const server = createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -165,4 +188,15 @@ test('static server exposes only demo assets, not repository documents', async t
   assert.equal((await fetch(`${base}/report/main.pdf`)).status, 404);
   assert.equal((await fetch(`${base}/server.js`)).status, 404);
   assert.equal((await fetch(`${base}/ui/domain.js`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/styles.css`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/role-pages.html`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/core/api-client.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/features/address-search.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/features/renderers.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/features/auth.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/features/address-flow.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/features/simulation.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/features/user-actions.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/core/router.mjs`)).status, 200);
+  assert.equal((await fetch(`${base}/ui/core/view-mode.mjs`)).status, 200);
 });

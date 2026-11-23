@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 let domain;
-try { domain = require('../ui/domain.js'); } catch {}
+try { domain = require('../src/shared/domain.js'); } catch {}
 
 test('hub discovery filters by location and service availability', () => {
   assert.equal(typeof domain?.filterHubs, 'function', 'domain should expose filterHubs');
@@ -12,6 +12,36 @@ test('hub discovery filters by location and service availability', () => {
   ];
   assert.deepEqual(domain.filterHubs(hubs, { query: 'thu duc', service: 'Parking' }).map(h => h.name), []);
   assert.deepEqual(domain.filterHubs(hubs, { query: '', service: 'Vehicle rentals' }).map(h => h.name), ['HCMUT Main Campus', 'VNU Central Library']);
+});
+
+test('users see all-user notices and hub notices for active bookings only', () => {
+  assert.equal(typeof domain?.noticesForUser, 'function', 'domain should expose noticesForUser');
+  const notices = [
+    { id: 'all', target: 'All users', status: 'Published' },
+    { id: 'campus', target: 'HCMUT Main Campus users', status: 'Published' },
+    { id: 'old', target: 'VNU Central Library users', status: 'Published' },
+    { id: 'withdrawn', target: 'All users', status: 'Withdrawn' }
+  ];
+  const reservations = [
+    { hub: 'HCMUT Main Campus', status: 'Confirmed' },
+    { hub: 'VNU Central Library', status: 'Completed' },
+    { hub: 'Metro Suoi Tien', status: 'AwaitingPayment' }
+  ];
+  assert.deepEqual(domain.noticesForUser(notices, reservations).map(notice => notice.id), ['all', 'campus']);
+});
+
+test('address fallback contains only hubs in the National University area', () => {
+  assert.deepEqual(domain.campusHubs(domain.demoHubs).map(hub => hub.name), [
+    'Metro Suoi Tien', 'VNU Central Library', 'VNU Dormitory Hub', 'HCMUS Campus Hub',
+    'UIT Campus Hub', 'International University Hub', 'University of Economics and Law Hub',
+    'USSH Thu Duc Campus Hub', 'Metro National University Station Hub'
+  ]);
+});
+
+test('reservation totals display stored currency units correctly', () => {
+  assert.equal(domain.reservationChargeLabel({ finalCharge: 50 }), '₫50k');
+  assert.equal(domain.reservationChargeLabel({ estimatedCost: 14700 }), '₫14,700');
+  assert.equal(domain.reservationChargeLabel({ rate: 25, hours: 2 }), '₫50k');
 });
 
 test('default hub catalog adds locations without overwriting saved hubs', () => {

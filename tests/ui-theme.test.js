@@ -1,0 +1,121 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+
+test('UI theme uses the two blues from the HCMUT logo', () => {
+  const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
+  assert.match(css, /--brand:\s*#032b91/i);
+  assert.match(css, /--brand-bright:\s*#1488db/i);
+  assert.match(css, /--brand-hover:\s*#022575/i);
+  assert.doesNotMatch(css, /--green:\s*#167a54/i);
+});
+
+test('Mobility hubs page includes a keyless OpenStreetMap map with HCMC-bounded demo markers', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  const renderers = readFileSync(new URL('../src/client/features/renderers.mjs', `file://${__dirname}/`), 'utf8');
+  const userActions = readFileSync(new URL('../src/client/features/user-actions.mjs', `file://${__dirname}/`), 'utf8');
+  assert.match(html, /id="hubMap"/);
+  assert.match(html, /33 demo hubs/);
+  assert.match(app, /tile\.openstreetmap\.de/);
+  assert.match(app, /openstreetmap\.org\/copyright/);
+  assert.match(app, /L\.marker\(/);
+  assert.match(app, /minZoom: window\.innerWidth < 720 \? 11 : 12/);
+  assert.doesNotMatch(app, /maxBounds(?:Viscosity)?:/);
+  assert.match(renderers, /function renderHubDiscovery\(\)/);
+  assert.doesNotMatch(app, /sampleHubCounts|roleToggle|seedReport/);
+  assert.match(html, /id="findPurpose"/);
+  assert.match(app, /data-view-hub=/);
+  assert.match(userActions, /tripDestination: action\.tripDestination/);
+  assert.match(app, /HCMUT Main Campus/);
+  assert.match(app, /VNU Central Library/);
+  assert.doesNotMatch(html, /HCMUT · CP-08|Estimated 24 min remaining/);
+});
+
+test('Mobility hub cards live in a height-limited scroll list', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
+  assert.ok(html.includes('class="hub-list-panel card"'), 'hub cards should sit inside their own panel');
+  assert.ok(css.includes('#hubCards{flex:1;min-height:0;overflow-y:auto'), 'the hub list should scroll inside that panel');
+});
+
+test('vehicle UI exposes electric motorcycles and pedal-assist electric bicycles without model names', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  for (const source of [html, app]) {
+    assert.match(source, /Xe máy điện/);
+    assert.match(source, /Xe đạp điện/);
+    assert.doesNotMatch(source, /Ô tô điện|CCS capable/);
+    assert.doesNotMatch(source, /VinFast|Dat Bike|E-scooter|E-bike|E-car|EV-2048|EV-1132|EV-0971/);
+  }
+});
+
+test('hub map pins expose live inventory and a vehicle-list action', () => {
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(app, /function renderHubPopup\(hub\)/);
+  assert.match(app, /\.bindPopup\(\(\) => renderHubPopup\(hub\), \{/);
+  assert.match(app, /data-view-hub="\$\{esc\(hub\.name\)\}"/);
+  assert.match(app, /freeParking\(hub\.name\)/);
+  assert.match(app, /availableChargers/);
+});
+
+test('account details use the signed-in identity instead of demo identity', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const pages = readFileSync(new URL('../src/client/role-pages.html', `file://${__dirname}/`), 'utf8');
+  assert.doesNotMatch(`${html}${pages}`, /Alex Le|alex\.le@student\.edu\.vn|090 000 0000/);
+  assert.match(pages, /name="email"[^>]*readonly/);
+  assert.match(pages, /id="accountRole"/);
+});
+
+test('vehicle booking requires the simulated QR payment flow', () => {
+  const actions = readFileSync(new URL('../src/client/features/user-actions.mjs', `file://${__dirname}/`), 'utf8');
+  assert.match(actions, /AwaitingPayment/);
+  assert.match(actions, /\/api\/reservations\/.*\/pay/);
+  assert.match(actions, /QR payment|QR demo/i);
+});
+
+test('reservation table has no enabled sample actions without reservations', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  assert.doesNotMatch(html, /data-cancel(?:=|\s|>)/);
+  assert.doesNotMatch(html, /<button class="link">Receipt<\/button>/);
+});
+
+test('overview and operator inbox do not show a fake account or stale sample activity', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const pages = readFileSync(new URL('../src/client/role-pages.html', `file://${__dirname}/`), 'utf8');
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  const renderers = readFileSync(new URL('../src/client/features/renderers.mjs', `file://${__dirname}/`), 'utf8');
+  assert.doesNotMatch(html, /Alex|02 NOVEMBER 2026|Reservation confirmed|Today, 10:30/);
+  assert.doesNotMatch(`${html}${pages}`, /1,284|8\.2%|3 e-scooters|Parking at VNU Library|CS-1024|06:00|9:42 AM|92\.4%|64 spaces available|Only 7 vehicles available/);
+  assert.match(html, /id="greetingName"/);
+  assert.match(app, /function notify\(text\) \{\s*if \(state\.role === 'Operator'\) return;/);
+  assert.match(app, /if \(b\.id === 'refresh'\) \{[^}]*syncSharedState/);
+  assert.match(renderers, /state\.noticeReads\[n\.id\] === n\.updated/);
+});
+
+test('resolved address is shown with nearby hub results', () => {
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  const addressFlow = readFileSync(new URL('../src/client/features/address-flow.mjs', `file://${__dirname}/`), 'utf8');
+  assert.match(addressFlow, /Address found:/);
+  assert.match(addressFlow, /domain\.campusHubs\(state\.hubs\)/);
+});
+
+test('main app delegates data rendering to the rendering feature', () => {
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(app, /from '\.\/features\/renderers\.mjs'/);
+  assert.match(app, /createRenderers\(/);
+});
+
+test('main app delegates address actions and local state to the address feature', () => {
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(app, /from '\.\/features\/address-flow\.mjs'/);
+  assert.match(app, /initializeAddressFlows\(/);
+  assert.doesNotMatch(app, /if \(b\.id === 'findNearbyBtn'/);
+});
+
+test('address errors are announced beside the affected journey inputs', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
+  assert.match(html, /id="journeyResult"[^>]*aria-live="polite"/);
+  assert.match(css, /\[aria-invalid="true"\]/);
+});

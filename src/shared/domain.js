@@ -53,6 +53,20 @@
     });
   }
 
+  function campusHubs(hubs) {
+    return hubs.filter(hub => /Linh Trung|University Station/i.test(hub.location || ''));
+  }
+
+  function noticesForUser(notices = [], reservations = []) {
+    return notices.filter(notice => notice.status === 'Published' && (notice.target === 'All users' || reservations.some(reservation => reservation.hub === notice.target.replace(/\s+users$/i, '') && ['Confirmed', 'Picked up'].includes(reservation.status))));
+  }
+
+  function reservationChargeLabel(reservation) {
+    if (reservation.finalCharge != null) return `₫${Math.ceil(reservation.finalCharge).toLocaleString()}k`;
+    if (reservation.estimatedCost != null) return `₫${Math.ceil(reservation.estimatedCost).toLocaleString()}`;
+    return `₫${Math.ceil((reservation.rate || 25) * Number(reservation.hours || 1)).toLocaleString()}k`;
+  }
+
   function minutes(time) {
     const [hours, mins] = time.split(':').map(Number);
     return hours * 60 + mins;
@@ -201,7 +215,7 @@
     return { baselineVehicles, projectedVehicles: vehicles, baselineBookings, projectedBookings, baselineCapacity: Math.round(baselineCapacity), projectedCapacity: Math.round(capacity), baselineUtilization, projectedUtilization, projectedAvailableChargers: chargers, recommendation };
   }
 
-  const api = { demoHubs, mergeHubs, filterHubs, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
+  const api = { demoHubs, mergeHubs, filterHubs, campusHubs, noticesForUser, reservationChargeLabel, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
   if (typeof module !== 'undefined') module.exports = api;
   root.MobilityDomain = api;
 })(globalThis);

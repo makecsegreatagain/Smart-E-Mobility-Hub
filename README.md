@@ -2,16 +2,20 @@
 
 ## Project layout
 
+- `src/client/`: UI shell, role page templates, app logic, and stylesheet.
+- `src/server/`: Node.js server and JSON state API.
+- `src/shared/`: domain rules shared by UI and server.
+- `tests/`: built-in Node.js tests.
 - `report/`: LaTeX report source, figures, and bibliography.
-- `ui/`: standalone UI demo (`Submit2-UI-Design.html` + `app.js`).
-- `server.js`: local Node.js server and JSON state API. No npm dependencies required.
+- `server.js`: compatible local entry point.
+- No npm dependencies required.
 - `references/`: assignment/specification PDFs.
 - `archive/`: original source ZIP.
 
 ## Run the UI with the local backend
 
 ```bash
-OPERATOR_EMAILS=operator@example.com node server.js
+OPERATOR_EMAILS=operator@example.com npm start
 ```
 
 Open http://127.0.0.1:3000, create the listed operator account, then create user accounts as needed. Operator emails are comma-separated; all other registrations receive the User role. The backend stores shared hub/inventory state and account data under the ignored `data/` directory. User bookings update shared vehicle availability; Operators see bookings, while Users see only their own.
@@ -36,7 +40,7 @@ The tunnel prints a temporary public URL. Ephemeral account/state data resets wh
 ## Run backend checks
 
 ```bash
-node --test
+npm test
 ```
 
 ## Build the report
