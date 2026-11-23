@@ -50,7 +50,7 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
     for (const item of next) {
       const old = oldById.get(String(item.id));
       if (old && ['name', 'type', 'hub', 'pickupAt', 'connector', 'chargingStart', 'chargingEnd', 'parkingStart', 'parkingEnd'].some(key => old[key] !== item[key])) throw Object.assign(new Error('Reservation details cannot be changed after booking.'), { status: 400 });
-      if (old?.returnHub !== item.returnHub && item.status !== 'Completed') throw Object.assign(new Error('Return hub can only change when returning the vehicle.'), { status: 400 });
+      if (old && old.returnHub !== item.returnHub && item.status !== 'Completed') throw Object.assign(new Error('Return hub can only change when returning the vehicle.'), { status: 400 });
       if (!old && item.type.startsWith('Vehicle') && item.status !== 'AwaitingPayment') throw Object.assign(new Error('Vehicle reservations must be paid before confirmation.'), { status: 400 });
       if (old && old.status === 'Confirmed' && ['Cancelled', 'Expired'].includes(item.status) && old.type.startsWith('Vehicle')) {
         const hub = hubs.find(value => value.name === old.hub), inventory = settings[old.hub] ||= {};

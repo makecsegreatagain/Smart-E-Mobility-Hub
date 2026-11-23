@@ -180,6 +180,36 @@ test('vehicle inventory changes only after one successful simulated payment', as
   assert.equal((await (await request('/api/state')).json()).hubSettings['HCMUT Main Campus'].availableVehicles, initialVehicles - 1);
 });
 
+test('vehicle booking with the form return hub completes across user and operator accounts', async t => {
+  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'] });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const signUp = async email => {
+    const response = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'correct horse battery' }) });
+    return { cookie: response.headers.get('set-cookie').split(';')[0], account: await response.json() };
+  };
+  const operator = await signUp('operator@example.test'), user = await signUp('rider@example.test');
+  assert.equal(operator.account.role, 'Operator');
+  const request = (account, path, method = 'GET', body) => fetch(`${base}${path}`, { method, headers: { cookie: account.cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const state = await (await request(user, '/api/state')).json();
+  const hub = 'HCMUT Main Campus', vehiclesBefore = state.hubSettings[hub].availableVehicles;
+  state.reservations.push({ id: 'form-reservation', name: 'Xe máy điện', type: 'Vehicle rental', hub, returnHub: hub, returnParkingHub: hub, pickupAt: new Date(Date.now() + 30 * 60_000).toISOString(), hours: '1', status: 'AwaitingPayment', rate: 25, when: 'Upcoming' });
+  assert.equal((await request(user, '/api/state', 'PUT', state)).status, 200);
+  assert.equal((await request(user, '/api/reservations/form-reservation/pay', 'POST', {})).status, 200);
+  let userState = await (await request(user, '/api/state')).json();
+  assert.equal(userState.reservations[0].status, 'Confirmed');
+  assert.equal(userState.hubSettings[hub].availableVehicles, vehiclesBefore - 1);
+  const operatorState = await (await request(operator, '/api/state')).json();
+  assert.equal(operatorState.reservations[0].id, 'form-reservation');
+  userState.reservations[0].status = 'Picked up';
+  assert.equal((await request(user, '/api/state', 'PUT', userState)).status, 200);
+  userState = await (await request(user, '/api/state')).json();
+  userState.reservations[0].status = 'Completed';
+  assert.equal((await request(user, '/api/state', 'PUT', userState)).status, 200);
+  assert.equal((await (await request(user, '/api/state')).json()).hubSettings[hub].availableVehicles, vehiclesBefore);
+});
+
 test('static server exposes only demo assets, not repository documents', async t => {
   const server = createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
