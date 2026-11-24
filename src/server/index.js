@@ -2,17 +2,20 @@ const http = require('node:http');
 const { readFile, mkdir, rename, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { randomBytes, randomUUID, scryptSync, timingSafeEqual } = require('node:crypto');
-const { demoHubs, mergeHubs, noticesForUser } = require('../shared/domain.js');
+const { demoHubs, demoVehicles, mergeHubs, campusHubs, noticesForUser, expireReservations: expireReservationRows } = require('../shared/domain.js');
 
 const root = path.resolve(__dirname, '../..');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
-function createServer({ dataFile = path.join(root, 'data', 'state.json'), ephemeral = false, requireAuth = false, operatorEmails = [] } = {}) {
+function createServer({ dataFile = path.join(root, 'data', 'state.json'), ephemeral = false, requireAuth = false, operatorEmails = [], now = Date.now } = {}) {
   let memoryState = null;
   let memoryAccounts = [];
   const demoInventory = Object.fromEntries(demoHubs.map(hub => [hub.name, { resourceReported: true, status: 'Open', service: 'All services active', availableVehicles: Math.floor(hub.vehicles * 0.6), occupiedParking: Math.floor(hub.parking * 0.4), chargerTypes: { 'Type 2': Math.ceil(hub.chargers * 0.6), CCS: Math.floor(hub.chargers * 0.4) } }]));
   const defaultShared = () => ({ hubs: demoHubs.map(hub => ({ ...hub })), hubSettings: structuredClone(demoInventory), reservations: [], incidents: [], alerts: [], transfers: [], chargingSessions: [], chargingSchedule: [], notices: [] });
-  const mergeShared = state => ({ ...defaultShared(), ...state, hubs: mergeHubs(state.hubs || [], demoHubs), hubSettings: { ...demoInventory, ...(state.hubSettings || {}) } });
+  const mergeShared = state => {
+    const hubs = mergeHubs(state.hubs || [], demoHubs), settings = state.hubSettings || {};
+    return { ...defaultShared(), ...state, hubs, hubSettings: Object.fromEntries(hubs.map(hub => [hub.name, settings[hub.name] || demoInventory[hub.name] || { resourceReported: true, status: 'Open', service: 'All services active', availableVehicles: 0, occupiedParking: 0, chargerTypes: {} }])) };
+  };
   let memoryShared = defaultShared();
   let stateWrites = Promise.resolve();
   const sessions = new Map(), authAttempts = new Map();
@@ -27,13 +30,14 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
   const readUserState = async id => ephemeral ? memoryState?.[id] || {} : readJson(userFile(id), {});
   const writeUserState = async (id, state) => { if (ephemeral) memoryState = { ...memoryState, [id]: state }; else await writeJson(userFile(id), state); };
   const serializeStateWrite = operation => { const next = stateWrites.then(operation); stateWrites = next.catch(() => {}); return next; };
-  const stateFor = (user, shared, personal) => ({ ...personal, ...shared, role: user.role, reservations: user.role === 'Operator' ? shared.reservations || [] : (shared.reservations || []).filter(item => item.ownerId === user.id).map(({ ownerId, ...item }) => item), incidents: user.role === 'Operator' ? shared.incidents || [] : (shared.incidents || []).filter(item => item.ownerId === user.id).map(({ ownerId, ...item }) => item) });
+  const stateFor = (user, shared, personal) => ({ ...personal, ...shared, role: user.role, reservations: user.role === 'Operator' ? shared.reservations || [] : (shared.reservations || []).filter(item => item.ownerId === user.id).map(({ ownerId, ...item }) => item), incidents: user.role === 'Operator' ? shared.incidents || [] : (shared.incidents || []).filter(item => item.ownerId === user.id).map(({ ownerId, ...item }) => item), chargingSessions: user.role === 'Operator' ? shared.chargingSessions || [] : (shared.chargingSessions || []).filter(item => item.ownerId === user.id).map(({ ownerId, ...item }) => item) });
   const saveAccountState = async (user, input) => serializeStateWrite(async () => {
     const shared = await readShared(), personal = await readUserState(user.id);
     if (user.role === 'Operator') {
       const previousNotices = shared.notices || [];
       const previousHubSettings = structuredClone(shared.hubSettings || {}), previousIncidents = shared.incidents || [];
       for (const key of sharedKeys) if (key in input) {
+        if (key === 'hubs' && (!Array.isArray(input.hubs) || campusHubs(input.hubs).length !== input.hubs.length)) throw Object.assign(new Error('Every Hub must have coordinates inside the VNU campus area.'), { status: 400 });
         if (['incidents', 'alerts'].includes(key) && Array.isArray(input[key])) {
           const incoming = new Map(input[key].map(item => [String(item.id), item]));
           for (const item of shared[key] || []) if (!incoming.has(String(item.id))) incoming.set(String(item.id), item);
@@ -79,9 +83,38 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
     const settings = shared.hubSettings || {}, hubs = shared.hubs || [];
     for (const item of next) {
       const old = oldById.get(String(item.id));
+      if (!old && (item.type.startsWith('Parking') || item.type.startsWith('Charging')) && item.status !== 'Confirmed') throw Object.assign(new Error('Parking and charging reservations must be confirmed when created.'), { status: 400 });
+      if (old && (old.type.startsWith('Parking') || old.type.startsWith('Charging')) && old.status !== item.status && !(old.status === 'Confirmed' && item.status === 'Cancelled')) throw Object.assign(new Error('Invalid parking or charging reservation status change.'), { status: 400 });
+      if (!old && item.status === 'Confirmed' && (item.type.startsWith('Parking') || item.type.startsWith('Charging'))) {
+        const hub = hubs.find(value => value.name === item.hub), start = Date.parse(item.parkingStart || item.chargingStart), end = Date.parse(item.parkingEnd || item.chargingEnd);
+        if (!hub || !Number.isFinite(start) || !Number.isFinite(end) || start < Date.now() || end <= start) throw Object.assign(new Error('Choose a valid future reservation interval and Hub.'), { status: 400 });
+        const overlaps = (reservation, from, to) => {
+          const otherStart = Date.parse(reservation.parkingStart || reservation.chargingStart), otherEnd = Date.parse(reservation.parkingEnd || reservation.chargingEnd);
+          return Number.isFinite(otherStart) && Number.isFinite(otherEnd) && otherStart < to && otherEnd > from && reservation.status === 'Confirmed';
+        };
+        const active = [...(shared.reservations || []).filter(reservation => reservation.ownerId !== user.id), ...next.filter(reservation => String(reservation.id) !== String(item.id))];
+        if (item.type.startsWith('Parking')) {
+          const inventory = settings[item.hub] || {}, capacity = Math.max(0, Number(hub.parking) - (Number(inventory.occupiedParking) || 0));
+          if (!inventory.resourceReported || inventory.status === 'Suspended' || inventory.service === 'Restrict parking') throw Object.assign(new Error('Parking reservations are restricted or unavailable at this Hub.'), { status: 409 });
+          if (active.filter(reservation => reservation.hub === item.hub && reservation.type.startsWith('Parking') && overlaps(reservation, start, end)).length >= capacity) throw Object.assign(new Error('No parking capacity remains for this time slot.'), { status: 409 });
+        } else {
+          const inventory = settings[item.hub] || {}, capacity = Number(inventory.chargerTypes?.[item.connector]) || 0;
+          if (!inventory.resourceReported || inventory.status === 'Suspended' || inventory.service === 'Restrict charging' || capacity < 1) throw Object.assign(new Error('This charging point is unavailable at the selected Hub.'), { status: 409 });
+          if (active.filter(reservation => reservation.hub === item.hub && reservation.connector === item.connector && reservation.type.startsWith('Charging') && overlaps(reservation, start, end)).length >= capacity) throw Object.assign(new Error('No compatible charging point remains for this time slot.'), { status: 409 });
+        }
+      }
       if (old && ['name', 'type', 'hub', 'pickupAt', 'connector', 'chargingStart', 'chargingEnd', 'parkingStart', 'parkingEnd'].some(key => old[key] !== item[key])) throw Object.assign(new Error('Reservation details cannot be changed after booking.'), { status: 400 });
       if (old && old.returnHub !== item.returnHub && item.status !== 'Completed') throw Object.assign(new Error('Return hub can only change when returning the vehicle.'), { status: 400 });
       if (!old && item.type.startsWith('Vehicle') && item.status !== 'AwaitingPayment') throw Object.assign(new Error('Vehicle reservations must be paid before confirmation.'), { status: 400 });
+      if (old?.status === 'Confirmed' && item.status === 'Picked up' && old.type.startsWith('Vehicle')) {
+        const pickup = Date.parse(old.pickupAt || '');
+        if (!Number.isFinite(pickup) || Date.now() < pickup - 15 * 60000 || Date.now() > pickup + 15 * 60000) throw Object.assign(new Error('Pickup is only allowed within 15 minutes of the reserved time.'), { status: 409 });
+      }
+      if (old?.status === 'Picked up' && Number(item.hours) !== Number(old.hours)) {
+        const addedHours = Number(item.hours) - Number(old.hours), end = Date.parse(old.pickupAt) + Number(item.hours) * 3600000;
+        if (!Number.isInteger(addedHours) || addedHours < 1 || addedHours > 3 || !Number.isFinite(end)) throw Object.assign(new Error('Choose a valid extension of up to 3 hours.'), { status: 400 });
+        if (next.some(other => String(other.id) !== String(item.id) && (other.vehicleId === old.vehicleId || other.name === old.name) && ['Confirmed', 'Picked up'].includes(other.status) && Date.parse(other.pickupAt) < end && Date.parse(other.pickupAt) + Number(other.hours || 1) * 3600000 > Date.parse(old.pickupAt))) throw Object.assign(new Error('The extension conflicts with another confirmed booking.'), { status: 409 });
+      }
       if (old && old.status === 'Confirmed' && ['Cancelled', 'Expired'].includes(item.status) && old.type.startsWith('Vehicle')) {
         const hub = hubs.find(value => value.name === old.hub), inventory = settings[old.hub] ||= {};
         inventory.availableVehicles = Math.min(hub?.vehicles || 0, (inventory.availableVehicles || 0) + 1);
@@ -96,6 +129,10 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
       else item.ownerId = user.id;
     }
     shared.reservations = [...(shared.reservations || []).filter(item => item.ownerId !== user.id), ...next];
+    shared.chargingSessions ||= [];
+    for (const item of next.filter(value => !oldById.has(String(value.id)) && value.type.startsWith('Charging'))) {
+      shared.chargingSessions.push({ id: `session-${item.id}`, reservationId: String(item.id), ownerId: user.id, vehicle: item.name.replace(/^Charging · /, ''), hub: item.hub, charger: `${item.hub} · ${item.connector}`, chargerStatus: 'Available', status: 'Awaiting connection', energy: '0.0 kWh', ratePerKwh: Number(item.ratePerKwh) || 3500, estimatedCompletion: item.chargingEnd });
+    }
     const previousIncidents = (shared.incidents || []).filter(item => item.ownerId === user.id), oldIncidents = new Map(previousIncidents.map(item => [String(item.id), item]));
     const incidents = Array.isArray(input.incidents) ? input.incidents : [];
     for (const item of previousIncidents) if (!incidents.some(value => String(value.id) === String(item.id))) incidents.push(item);
@@ -138,7 +175,19 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
     for await (const chunk of req) { raw += chunk; if (raw.length > 1_000_000) throw Object.assign(new Error('Request is too large'), { status: 413 }); }
     try { return JSON.parse(raw); } catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); }
   };
-  return http.createServer(async (req, res) => {
+  const expireServerReservations = () => serializeStateWrite(async () => {
+    const shared = await readShared(), currentTime = now(), expiring = (shared.reservations || []).filter(item => item.status === 'Confirmed' && item.pickupAt && currentTime > new Date(item.pickupAt).getTime() + 15 * 60000);
+    if (!expireReservationRows(shared.reservations || [], currentTime)) return;
+    for (const item of expiring.filter(value => value.type.startsWith('Vehicle'))) {
+      const hub = shared.hubs.find(value => value.name === item.hub), inventory = shared.hubSettings[item.hub] ||= {};
+      inventory.availableVehicles = Math.min(hub?.vehicles || 0, (Number(inventory.availableVehicles) || 0) + 1);
+    }
+    shared.lastUpdated = new Date(currentTime).toISOString();
+    await writeShared(shared);
+  });
+  const expiryTimer = setInterval(() => expireServerReservations().catch(() => {}), 5_000);
+  expiryTimer.unref?.();
+  const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) res.setHeader('cache-control', 'no-store');
     if (url.pathname === '/api/session' && req.method === 'GET') {
@@ -187,8 +236,16 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
           const reservation = (shared.reservations || []).find(item => String(item.id) === id && item.ownerId === user?.id);
           if (!reservation) throw Object.assign(new Error('Reservation not found.'), { status: 404 });
           if (reservation.status !== 'AwaitingPayment' || !reservation.type.startsWith('Vehicle')) throw Object.assign(new Error('Reservation is not awaiting payment.'), { status: 409 });
+          if (reservation.pickupAt && Date.now() > Date.parse(reservation.pickupAt) + 15 * 60000) throw Object.assign(new Error('The pickup window has passed. Create a new reservation.'), { status: 409 });
+          if (reservation.vehicleId) {
+            const vehicle = demoVehicles(shared.hubs).find(item => item.id === reservation.vehicleId);
+            if (!vehicle || vehicle.hub !== reservation.hub || vehicle.type !== reservation.vehicleType || vehicle.battery !== Number(reservation.battery) || vehicle.rangeKm !== Number(reservation.rangeKm) || (shared.reservations || []).some(item => item.id !== reservation.id && item.vehicleId === reservation.vehicleId && ['AwaitingPayment', 'Confirmed', 'Picked up'].includes(item.status))) throw Object.assign(new Error('The selected vehicle is no longer available. Choose another vehicle.'), { status: 409 });
+          }
           const hub = shared.hubs.find(item => item.name === reservation.hub), inventory = shared.hubSettings[reservation.hub];
           if (!hub || !inventory?.resourceReported || inventory.availableVehicles < 1 || inventory.status === 'Suspended' || inventory.service === 'Restrict vehicle rentals') throw Object.assign(new Error('No vehicles remain at this hub.'), { status: 409 });
+          const returnHub = shared.hubs.find(item => item.name === reservation.returnHub), returnSettings = shared.hubSettings[reservation.returnHub];
+          const returnHolds = (shared.reservations || []).filter(item => item.returnHub === reservation.returnHub && ['Confirmed', 'Picked up'].includes(item.status)).length;
+          if (!returnHub || returnSettings?.status === 'Suspended' || returnSettings?.service === 'Restrict parking' || returnHub.parking - (Number(returnSettings?.occupiedParking) || 0) - returnHolds < 1) throw Object.assign(new Error('The selected return Hub has no available parking.'), { status: 409 });
           inventory.availableVehicles--;
           reservation.status = 'Confirmed';
           reservation.paymentStatus = 'Paid';
@@ -209,6 +266,7 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
       if (req.method === 'GET') {
         if (user) {
           try {
+            await expireServerReservations();
             const [shared, personal] = await Promise.all([readShared(), readUserState(user.id)]);
             const state = Object.keys(shared).length || Object.keys(personal).length ? stateFor(user, shared, personal) : null;
             res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(state));
@@ -236,7 +294,7 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
         await writeFile(tempFile, JSON.stringify(state));
         await rename(tempFile, dataFile);
         res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"saved":true}');
-      } catch (error) { res.writeHead(error instanceof SyntaxError ? 400 : 500); res.end(error instanceof SyntaxError ? 'Invalid JSON' : 'Could not save demo state'); }
+      } catch (error) { const status = error.status || (error instanceof SyntaxError ? 400 : 500); res.writeHead(status); res.end(error.status || error instanceof SyntaxError ? error.message : 'Could not save demo state'); }
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
@@ -253,6 +311,8 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
       res.end(req.method === 'HEAD' ? undefined : content);
     } catch { res.writeHead(404); res.end('Not found'); }
   });
+  server.on('close', () => clearInterval(expiryTimer));
+  return server;
 }
 
 module.exports = { createServer };

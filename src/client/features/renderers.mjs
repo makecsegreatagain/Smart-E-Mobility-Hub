@@ -8,11 +8,13 @@ export function createRenderers({ state, MobilityDomain, esc, freeParking, curre
   }
   function renderVehicleAvailability() {
     const grid = document.getElementById('vehicleCards'); if (!grid) return;
-    const types = ['Xe máy điện', 'Xe đạp điện'];
-    grid.innerHTML = state.hubs.flatMap(hub => types.map((type, index) => {
-      const settings = state.hubSettings[hub.name] || {}, available = Number(settings.availableVehicles) || 0, blocked = !settings.resourceReported || settings.status === 'Suspended' || settings.service === 'Restrict vehicle rentals', rate = currentTariff('rental', 25000) / 1000;
-      return `<article class="card vehicle" data-type="${type}" data-hub="${esc(hub.name)}"><div class="vehicle-art">${index ? '🚲' : '🛵'}<span class="badge ${blocked || !available ? 'warn' : ''}">${blocked || !available ? 'Unavailable' : '● Available'}</span></div><div class="vehicle-body"><h3>${type}</h3><div class="sub">${type} · ${esc(hub.name)}</div><div class="vehicle-meta">${index ? 'Electric assist; rider still pedals.' : 'Powered by electric motor.'}<br>${blocked ? 'Hub inventory not available' : `${available} total vehicles available at this hub`}</div><div class="vehicle-foot"><div><b>₫${rate}k <small>/ hour</small></b></div><button class="btn" data-book="${type}" data-hub="${esc(hub.name)}" ${blocked || !available ? 'disabled' : ''}>${blocked || !available ? 'Unavailable' : 'Reserve'}</button></div></div></article>`;
-    })).join('');
+    const fleet = MobilityDomain.demoVehicles(state.hubs), assigned = new Set(state.reservations.filter(item => item.vehicleId && ['AwaitingPayment', 'Confirmed', 'Picked up'].includes(item.status)).map(item => item.vehicleId));
+    const cards = state.hubs.flatMap(hub => {
+      const settings = state.hubSettings[hub.name] || {}, blocked = !settings.resourceReported || settings.status === 'Suspended' || settings.service === 'Restrict vehicle rentals', rate = currentTariff('rental', 25000) / 1000;
+      const vehicles = blocked ? [] : fleet.filter(vehicle => vehicle.hub === hub.name && !assigned.has(vehicle.id)).slice(0, Math.max(0, Number(settings.availableVehicles) || 0));
+      return vehicles.map(vehicle => `<article class="card vehicle" data-type="${esc(vehicle.type)}" data-hub="${esc(hub.name)}" data-battery="${vehicle.battery}" data-range="${vehicle.rangeKm}"><div class="vehicle-art">${vehicle.type === 'Electric motorcycle' ? '🛵' : '🚲'}<span class="badge">● Available</span></div><div class="vehicle-body"><h3>${esc(vehicle.type)}</h3><div class="sub">${esc(hub.name)}</div><div class="vehicle-meta">Battery: ${vehicle.battery}% · Estimated range: ${vehicle.rangeKm} km</div><div class="vehicle-foot"><div><b>₫${rate}k <small>/ hour</small></b></div><button class="btn" data-book="${esc(vehicle.type)}" data-vehicle-id="${esc(vehicle.id)}" data-hub="${esc(hub.name)}" data-battery="${vehicle.battery}" data-range="${vehicle.rangeKm}">Reserve</button></div></div></article>`);
+    });
+    grid.innerHTML = cards.join('') || '<p class="notice">No vehicles match this Hub’s current availability.</p>';
     filterVehicles();
   }
   function renderIncidents() {
@@ -30,7 +32,7 @@ export function createRenderers({ state, MobilityDomain, esc, freeParking, curre
     }).join('') || '<tr><td colspan="6">No vehicle transfers.</td></tr>';
   }
   function renderChargingSessions() {
-    document.querySelector('#sessions tbody').innerHTML = state.chargingSessions.map(s => `<tr><td>${esc(s.id)}</td><td>${esc(s.vehicle)}</td><td>${esc(s.charger)}<br><small>${esc(s.chargerStatus)}</small></td><td><span class="badge ${['Interrupted', 'Awaiting connection'].includes(s.status) ? 'warn' : ''}">${esc(s.status)}</span></td><td>${esc(s.energy)}</td><td>${s.status === 'Awaiting connection' ? `<button class="link" data-ui="start-session" data-id="${esc(s.id)}" ${s.chargerStatus !== 'Available' ? 'disabled title="Charging point unavailable"' : ''}>Confirm & start</button>` : s.status === 'Charging' ? `<button class="link" data-ui="stop-session" data-id="${esc(s.id)}">Stop</button> · <button class="link" data-ui="interrupt-session" data-id="${esc(s.id)}">Interrupt</button>` : 'Session updated'}</td></tr>`).join('') || '<tr><td colspan="6">No charging sessions.</td></tr>';
+    document.querySelector('#sessions tbody').innerHTML = state.chargingSessions.map(s => `<tr><td>${esc(s.id)}</td><td>${esc(s.vehicle)}</td><td>${esc(s.charger)}<br><small>${esc(s.chargerStatus)}</small></td><td><span class="badge ${['Interrupted', 'Awaiting connection'].includes(s.status) ? 'warn' : ''}">${esc(s.status)}</span></td><td>${esc(s.energy)}${s.finalCharge ? `<br>Final charge ₫${Number(s.finalCharge).toLocaleString()}` : ''}</td><td>${s.status === 'Awaiting connection' ? `<button class="link" data-ui="start-session" data-id="${esc(s.id)}" ${s.chargerStatus !== 'Available' ? 'disabled title="Charging point unavailable"' : ''}>Confirm & start</button>` : s.status === 'Charging' ? `<button class="link" data-ui="stop-session" data-id="${esc(s.id)}">Stop</button> · <button class="link" data-ui="interrupt-session" data-id="${esc(s.id)}">Interrupt</button>` : 'Session updated'}</td></tr>`).join('') || '<tr><td colspan="6">No charging sessions.</td></tr>';
   }
   function renderChargingSchedule() {
     const rank = s => s.battery <= 20 ? 0 : s.battery <= 40 ? 1 : 2;
@@ -113,7 +115,7 @@ export function createRenderers({ state, MobilityDomain, esc, freeParking, curre
     const hubs = state.hubs.map(h => ({ ...h, ...(state.hubSettings[h.name] || {}) }));
     const matches = MobilityDomain.filterHubs(hubs, { query: document.querySelector('[data-hub-search]').value, service: document.getElementById('hubServiceFilter').value });
     document.querySelector('.hubmap-head .badge').textContent = `${state.hubs.length} demo hubs`;
-    document.querySelector('.hub-list-head span').textContent = `${matches.length} locations`;
+    document.querySelector('.hub-list-head span').textContent = `${matches.length} campus hubs`;
     container.innerHTML = matches.map(h => { const saved = state.hubSettings[h.name] || {}, chargers = saved.chargerTypes || {}, availableChargers = (chargers['Type 2'] || 0) + (chargers.CCS || 0), status = saved.resourceReported ? saved.status || 'Open' : 'Not reported'; return `<div class="card panel"><div class="panelhead"><h3>${esc(h.name)}</h3><span class="badge ${status === 'Open' ? '' : 'warn'}">${esc(status)}</span></div><small>${esc(h.location)}</small><div style="display:flex;gap:14px;font-size:11px;margin-top:12px"><span>🛵 ${saved.availableVehicles || 0}/${h.vehicles} vehicles</span><span>▱ ${freeParking(h.name)} parking free</span><span>ϟ ${availableChargers}/${h.chargers} chargers</span></div><div style="margin-top:14px"><button class="btn soft" data-view-hub="${esc(h.name)}">View vehicles →</button></div></div>`; }).join('') || '<p class="notice">No hubs match these filters.</p>';
   }
   return { renderReservations, renderVehicleAvailability, renderIncidents, renderTransfers, renderChargingSessions, renderChargingSchedule, renderNotices, renderUserReports, renderNotifications, renderHubSettings, renderOverview, renderStatistics, renderNetwork, renderHubDiscovery };

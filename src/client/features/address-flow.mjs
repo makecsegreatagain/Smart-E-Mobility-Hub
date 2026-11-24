@@ -1,5 +1,5 @@
 export function initializeAddressFlows({ document, window, state, addressSearch, domain, esc, freeParking, chargerCount, availableChargingSlots, showPage, filterVehicles, message, initJourneyMap, getJourneyMap, getJourneyOverlays }) {
-  let selectedVehicleHub = '', chargingHub = '', chargingStart = '', chargingVehicle = 'Xe máy điện';
+  let selectedVehicleHub = '', chargingHub = '', chargingStart = '', chargingVehicle = 'Electric motorcycle';
   const nearestHubs = (point, predicate) => addressSearch.nearestHubs(point, predicate);
 
   function selectHub(name) {

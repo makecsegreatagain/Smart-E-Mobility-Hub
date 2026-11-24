@@ -47,11 +47,9 @@ test('user operational notifications cover subscribed hub and incident changes o
 });
 
 test('address fallback contains only hubs in the National University area', () => {
-  assert.deepEqual(domain.campusHubs(domain.demoHubs).map(hub => hub.name), [
-    'Metro Suoi Tien', 'VNU Central Library', 'VNU Dormitory Hub', 'HCMUS Campus Hub',
-    'UIT Campus Hub', 'International University Hub', 'University of Economics and Law Hub',
-    'USSH Thu Duc Campus Hub', 'Metro National University Station Hub'
-  ]);
+  assert.equal(domain.demoHubs.length, 15);
+  assert.ok(domain.demoHubs.every(hub => domain.campusHubs([hub]).length === 1));
+  assert.equal(domain.campusHubs([{ name: 'Off-campus', lat: 10.7721, lon: 106.6597 }]).length, 0);
 });
 
 test('reservation totals display stored currency units correctly', () => {
@@ -61,14 +59,12 @@ test('reservation totals display stored currency units correctly', () => {
 });
 
 test('default hub catalog adds locations without overwriting saved hubs', () => {
-  assert.equal(domain.demoHubs.length, 33);
-  assert.equal(new Set(domain.demoHubs.map(h => h.name)).size, 33);
-  assert.ok(domain.demoHubs.every(h => h.lat >= 10.70 && h.lat <= 10.95 && h.lon >= 106.55 && h.lon <= 106.90));
-  assert.ok(domain.demoHubs.some(h => h.name === 'Tao Dan Park Hub'));
-  for (const school of ['HCMUS', 'UIT', 'International University', 'University of Economics and Law', 'USSH', 'HCMUTE', 'Metro National University Station']) assert.ok(domain.demoHubs.some(h => h.name.includes(school)));
-  const saved = [{ name: 'HCMUT Main Campus', location: 'Edited', vehicles: 99 }, { name: 'Custom Hub', location: 'District 5' }];
-  const defaults = [{ name: 'HCMUT Main Campus', location: 'Original' }, { name: 'Ben Thanh Station', location: 'District 1' }];
-  assert.deepEqual(domain.mergeHubs(saved, defaults), [...saved, defaults[1]]);
+  assert.equal(new Set(domain.demoHubs.map(h => h.name)).size, 15);
+  assert.ok(domain.demoHubs.every(h => h.lat >= 10.863 && h.lat <= 10.887 && h.lon >= 106.775 && h.lon <= 106.814));
+  for (const school of ['HCMUS', 'UIT', 'International University', 'University of Economics and Law', 'USSH', 'Metro National University Station']) assert.ok(domain.demoHubs.some(h => h.name.includes(school)));
+  const saved = [{ name: 'VNU Central Library', location: 'Edited', lat: 10.8702, lon: 106.8027, vehicles: 99 }, { name: 'Old city hub', lat: 10.7721, lon: 106.6597 }];
+  const defaults = [{ name: 'VNU Central Library', location: 'Original', lat: 10.8702, lon: 106.8027 }, { name: 'New campus hub', lat: 10.875, lon: 106.8 }, { name: 'Ben Thanh Station', lat: 10.7715, lon: 106.698 }];
+  assert.deepEqual(domain.mergeHubs(saved, defaults).map(hub => hub.name), ['VNU Central Library', 'New campus hub']);
 });
 
 test('charging allocator respects connector compatibility and occupied time slots', () => {
@@ -188,11 +184,37 @@ test('charging session transitions enforce point availability and retain interru
   assert.equal(typeof domain?.transitionChargingSession, 'function', 'domain should expose transitionChargingSession');
   const waiting = { status: 'Awaiting connection', chargerStatus: 'Available' };
   const active = domain.transitionChargingSession(waiting, 'start');
-  assert.deepEqual(active, { status: 'Charging', chargerStatus: 'Charging' });
+  assert.equal(active.status, 'Charging');
+  assert.equal(active.chargerStatus, 'Charging');
+  assert.ok(active.startedAt);
   assert.throws(() => domain.transitionChargingSession({ ...waiting, chargerStatus: 'Unavailable' }, 'start'), /unavailable/);
-  assert.deepEqual(domain.transitionChargingSession(active, 'interrupt', 'Out of service'), { status: 'Interrupted', chargerStatus: 'Out of service' });
+  const interrupted = domain.transitionChargingSession(active, 'interrupt', 'Out of service');
+  assert.equal(interrupted.status, 'Interrupted');
+  assert.equal(interrupted.chargerStatus, 'Out of service');
   assert.throws(() => domain.transitionChargingSession(active, 'start'), /cannot start/);
   assert.throws(() => domain.transitionChargingSession(active, 'pause'), /Unknown charging action/);
   assert.throws(() => domain.transitionChargingSession(active, 'interrupt', 'Unknown'), /Invalid charging point status/);
-  assert.deepEqual(domain.transitionChargingSession(active, 'stop'), { status: 'Completed', chargerStatus: 'Available' });
+  const completed = domain.transitionChargingSession(active, 'stop');
+  assert.equal(completed.status, 'Completed');
+  assert.equal(completed.chargerStatus, 'Available');
+});
+
+test('demo fleet exposes stable English vehicle types with usable battery and range values', () => {
+  assert.equal(typeof domain?.demoVehicles, 'function');
+  const hubs = [{ name: 'Campus', vehicles: 4 }];
+  const fleet = domain.demoVehicles(hubs);
+  assert.deepEqual(fleet, domain.demoVehicles(hubs));
+  assert.equal(fleet.length, 4);
+  assert.deepEqual(new Set(fleet.map(vehicle => vehicle.type)), new Set(['Electric motorcycle', 'Pedal-assist electric bicycle']));
+  assert.ok(fleet.every(vehicle => vehicle.battery >= 0 && vehicle.battery <= 100 && vehicle.rangeKm > 0));
+});
+
+test('charging completion records simulated energy, cost, and releases the point', () => {
+  const start = new Date('2026-11-24T10:00:00Z'), end = new Date('2026-11-24T12:00:00Z');
+  const active = domain.transitionChargingSession({ status: 'Awaiting connection', chargerStatus: 'Available', ratePerKwh: 3500 }, 'start', 'Available', start);
+  const completed = domain.transitionChargingSession(active, 'stop', 'Available', end);
+  assert.equal(completed.status, 'Completed');
+  assert.equal(completed.chargerStatus, 'Available');
+  assert.equal(completed.energy, '3.0 kWh');
+  assert.equal(completed.finalCharge, 10500);
 });

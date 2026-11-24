@@ -26,13 +26,15 @@ test('shared refresh does not repaint every operator panel for one changed field
   assert.doesNotMatch(app, /renderReservations\(\); renderIncidents\(\); renderNotices\(\); renderUserReports\(\); renderNotifications\(\); renderHubSettings\(\); renderTransfers\(\); renderChargingSessions\(\); renderChargingSchedule\(\); renderParkingAvailability\(\); renderChargingPoints\(\); renderNetwork\(\); renderStatistics\(\); renderFreshness\(\); renderRole\(\);/);
 });
 
-test('Mobility hubs page includes a keyless OpenStreetMap map with HCMC-bounded demo markers', () => {
+test('Mobility hubs page shows only the VNU campus hub catalog on its OpenStreetMap map', () => {
   const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
   const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
   const renderers = readFileSync(new URL('../src/client/features/renderers.mjs', `file://${__dirname}/`), 'utf8');
   const userActions = readFileSync(new URL('../src/client/features/user-actions.mjs', `file://${__dirname}/`), 'utf8');
   assert.match(html, /id="hubMap"/);
-  assert.match(html, /33 demo hubs/);
+  assert.match(html, /15 demo hubs/);
+  assert.match(html, /Hubs on the VNU-HCM campus/);
+  assert.doesNotMatch(html, /Hubs around Ho Chi Minh City|HCMUT Main Campus/);
   assert.match(app, /tile\.openstreetmap\.de/);
   assert.match(app, /openstreetmap\.org\/copyright/);
   assert.match(app, /L\.marker\(/);
@@ -43,7 +45,7 @@ test('Mobility hubs page includes a keyless OpenStreetMap map with HCMC-bounded 
   assert.match(html, /id="findPurpose"/);
   assert.match(app, /data-view-hub=/);
   assert.match(userActions, /tripDestination: action\.tripDestination/);
-  assert.match(app, /HCMUT Main Campus/);
+  assert.doesNotMatch(app, /HCMUT Main Campus/);
   assert.match(app, /VNU Central Library/);
   assert.doesNotMatch(html, /HCMUT · CP-08|Estimated 24 min remaining/);
 });
@@ -58,12 +60,20 @@ test('Mobility hub cards live in a height-limited scroll list', () => {
 test('vehicle UI exposes electric motorcycles and pedal-assist electric bicycles without model names', () => {
   const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
   const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
-  for (const source of [html, app]) {
-    assert.match(source, /Xe máy điện/);
-    assert.match(source, /Xe đạp điện/);
+  const renderers = readFileSync(new URL('../src/client/features/renderers.mjs', `file://${__dirname}/`), 'utf8');
+  const domain = readFileSync(new URL('../src/shared/domain.js', `file://${__dirname}/`), 'utf8');
+  const combined = `${html}${app}${renderers}${domain}`;
+  assert.match(combined, /Electric motorcycle/);
+  assert.match(combined, /Pedal-assist electric bicycle/);
+  for (const source of [html, app, renderers, domain]) {
+    assert.doesNotMatch(source, /Xe máy điện|Xe đạp điện/);
     assert.doesNotMatch(source, /Ô tô điện|CCS capable/);
     assert.doesNotMatch(source, /VinFast|Dat Bike|E-scooter|E-bike|E-car|EV-2048|EV-1132|EV-0971/);
   }
+  assert.match(html, /id="minimumBattery"/);
+  assert.match(html, /id="minimumRange"/);
+  assert.match(renderers, /data-battery=/);
+  assert.match(renderers, /data-range=/);
 });
 
 test('hub map pins expose live inventory and a vehicle-list action', () => {
@@ -174,4 +184,9 @@ test('address errors are announced beside the affected journey inputs', () => {
   const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
   assert.match(html, /id="journeyResult"[^>]*aria-live="polite"/);
   assert.match(css, /\[aria-invalid="true"\]/);
+});
+
+test('failed server saves restore the authoritative snapshot before notifying the user', () => {
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(app, /catch\(async error => \{[\s\S]*?apiRequest\('\/api\/state'\)[\s\S]*?Object\.assign\(state, remote\)[\s\S]*?Could not save demo data to the local server/);
 });

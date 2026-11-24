@@ -1,43 +1,25 @@
 (function (root) {
   const demoHubs = [
-    { route: 'HCMUT · Main Campus', name: 'HCMUT Main Campus', location: 'District 10', vehicles: 30, parking: 30, chargers: 12, lat: 10.7721, lon: 106.6597 },
-    { route: 'Metro · Suoi Tien', name: 'Metro Suoi Tien', location: 'University Station', vehicles: 34, parking: 28, chargers: 14, lat: 10.8798, lon: 106.8042 },
-    { route: 'VNU · Central Library', name: 'VNU Central Library', location: 'Linh Trung, Thu Duc', vehicles: 24, parking: 30, chargers: 10, lat: 10.8702, lon: 106.8027 },
-    { route: 'Tan Son Nhat Airport', name: 'Tan Son Nhat Airport', location: 'Tan Binh District', vehicles: 22, parking: 18, chargers: 8, lat: 10.8185, lon: 106.6588 },
-    { route: 'Ben Thanh Station', name: 'Ben Thanh Station', location: 'District 1', vehicles: 20, parking: 14, chargers: 8, lat: 10.7715, lon: 106.6980 },
-    { route: 'Saigon Central Post Office', name: 'Saigon Central Post Office', location: 'District 1', vehicles: 16, parking: 12, chargers: 6, lat: 10.7798, lon: 106.6990 },
-    { route: 'Landmark 81', name: 'Landmark 81', location: 'Binh Thanh District', vehicles: 26, parking: 20, chargers: 10, lat: 10.7950, lon: 106.7218 },
-    { route: 'Thu Duc City Center', name: 'Thu Duc City Center', location: 'Thu Duc City', vehicles: 18, parking: 16, chargers: 6, lat: 10.8474, lon: 106.7530 },
-    { route: 'Crescent Mall', name: 'Crescent Mall', location: 'District 7', vehicles: 21, parking: 24, chargers: 8, lat: 10.7298, lon: 106.7191 },
-    { route: 'Cho Lon Market', name: 'Cho Lon Market', location: 'District 5', vehicles: 15, parking: 18, chargers: 4, lat: 10.7505, lon: 106.6503 },
-    { route: 'Dam Sen Park', name: 'Dam Sen Park', location: 'District 11', vehicles: 14, parking: 12, chargers: 4, lat: 10.7784, lon: 106.6358 },
-    { route: 'Tao Dan Park Hub', name: 'Tao Dan Park Hub', location: 'District 1', vehicles: 18, parking: 12, chargers: 6, lat: 10.7742, lon: 106.6932 },
-    { route: 'Nguyen Hue Hub', name: 'Nguyen Hue Hub', location: 'District 1', vehicles: 20, parking: 10, chargers: 6, lat: 10.7747, lon: 106.7021 },
-    { route: 'Bach Dang Wharf Hub', name: 'Bach Dang Wharf Hub', location: 'District 1', vehicles: 16, parking: 10, chargers: 4, lat: 10.7692, lon: 106.7061 },
-    { route: 'Tan Dinh Market Hub', name: 'Tan Dinh Market Hub', location: 'District 1', vehicles: 16, parking: 12, chargers: 4, lat: 10.7898, lon: 106.6902 },
-    { route: 'Turtle Lake Hub', name: 'Turtle Lake Hub', location: 'District 3', vehicles: 14, parking: 8, chargers: 4, lat: 10.7843, lon: 106.6952 },
-    { route: 'Hoa Hung Station Hub', name: 'Hoa Hung Station Hub', location: 'District 10', vehicles: 20, parking: 14, chargers: 6, lat: 10.7824, lon: 106.6819 },
-    { route: 'An Dong Market Hub', name: 'An Dong Market Hub', location: 'District 5', vehicles: 16, parking: 12, chargers: 4, lat: 10.7544, lon: 106.6752 },
-    { route: 'Binh Tay Market Hub', name: 'Binh Tay Market Hub', location: 'District 6', vehicles: 14, parking: 10, chargers: 4, lat: 10.7493, lon: 106.6514 },
-    { route: 'District 4 Riverside Hub', name: 'District 4 Riverside Hub', location: 'District 4', vehicles: 16, parking: 10, chargers: 4, lat: 10.7586, lon: 106.7041 },
-    { route: 'Phu Nhuan Market Hub', name: 'Phu Nhuan Market Hub', location: 'Phu Nhuan District', vehicles: 16, parking: 12, chargers: 4, lat: 10.7993, lon: 106.6816 },
-    { route: 'Ba Chieu Market Hub', name: 'Ba Chieu Market Hub', location: 'Binh Thanh District', vehicles: 18, parking: 14, chargers: 6, lat: 10.8034, lon: 106.6979 },
-    { route: 'Van Thanh Hub', name: 'Van Thanh Hub', location: 'Binh Thanh District', vehicles: 18, parking: 12, chargers: 6, lat: 10.7983, lon: 106.7162 },
-    { route: 'Sala Urban Hub', name: 'Sala Urban Hub', location: 'Thu Duc City', vehicles: 18, parking: 14, chargers: 6, lat: 10.7736, lon: 106.7263 },
-    { route: 'Binh Trung Tay Hub', name: 'Binh Trung Tay Hub', location: 'Thu Duc City', vehicles: 14, parking: 10, chargers: 4, lat: 10.7782, lon: 106.7651 },
-    { route: 'VNU Dormitory Hub', name: 'VNU Dormitory Hub', location: 'Linh Trung, Thu Duc', vehicles: 20, parking: 16, chargers: 6, lat: 10.8724, lon: 106.7993 },
-    { route: 'HCMUS Campus Hub', name: 'HCMUS Campus Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8704, lon: 106.8002 },
-    { route: 'UIT Campus Hub', name: 'UIT Campus Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8708, lon: 106.8026 },
-    { route: 'International University Hub', name: 'International University Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8753, lon: 106.8005 },
-    { route: 'University of Economics and Law Hub', name: 'University of Economics and Law Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8704, lon: 106.7798 },
-    { route: 'USSH Thu Duc Campus Hub', name: 'USSH Thu Duc Campus Hub', location: 'Linh Trung, Thu Duc', vehicles: 16, parking: 12, chargers: 4, lat: 10.8719, lon: 106.7992 },
-    { route: 'HCMUTE Campus Hub', name: 'HCMUTE Campus Hub', location: 'Thu Duc City', vehicles: 16, parking: 12, chargers: 4, lat: 10.8504, lon: 106.7716 },
-    { route: 'Metro National University Station Hub', name: 'Metro National University Station Hub', location: 'Linh Trung, Thu Duc', vehicles: 22, parking: 16, chargers: 6, lat: 10.8757, lon: 106.8027 }
+    { route: 'Metro · Suoi Tien', name: 'Metro Suoi Tien', location: 'VNU campus east gate', vehicles: 34, parking: 28, chargers: 14, lat: 10.8798, lon: 106.8042 },
+    { route: 'VNU · Central Library', name: 'VNU Central Library', location: 'VNU campus, Linh Trung', vehicles: 24, parking: 30, chargers: 10, lat: 10.8702, lon: 106.8027 },
+    { route: 'VNU Dormitory Hub', name: 'VNU Dormitory Hub', location: 'VNU campus, Linh Trung', vehicles: 20, parking: 16, chargers: 6, lat: 10.8724, lon: 106.7993 },
+    { route: 'HCMUS Campus Hub', name: 'HCMUS Campus Hub', location: 'VNU campus, Linh Trung', vehicles: 16, parking: 12, chargers: 4, lat: 10.8704, lon: 106.8002 },
+    { route: 'UIT Campus Hub', name: 'UIT Campus Hub', location: 'VNU campus, Linh Trung', vehicles: 16, parking: 12, chargers: 4, lat: 10.8708, lon: 106.8026 },
+    { route: 'International University Hub', name: 'International University Hub', location: 'VNU campus, Linh Trung', vehicles: 16, parking: 12, chargers: 4, lat: 10.8753, lon: 106.8005 },
+    { route: 'University of Economics and Law Hub', name: 'University of Economics and Law Hub', location: 'VNU campus, Linh Trung', vehicles: 16, parking: 12, chargers: 4, lat: 10.8704, lon: 106.7798 },
+    { route: 'USSH Thu Duc Campus Hub', name: 'USSH Thu Duc Campus Hub', location: 'VNU campus, Linh Trung', vehicles: 16, parking: 12, chargers: 4, lat: 10.8719, lon: 106.7992 },
+    { route: 'Metro National University Station Hub', name: 'Metro National University Station Hub', location: 'VNU campus east gate', vehicles: 22, parking: 16, chargers: 6, lat: 10.8757, lon: 106.8027 },
+    { route: 'VNU Administration Hub', name: 'VNU Administration Hub', location: 'VNU campus, Linh Trung', vehicles: 14, parking: 10, chargers: 4, lat: 10.8755, lon: 106.7986 },
+    { route: 'VNU Sports Center Hub', name: 'VNU Sports Center Hub', location: 'VNU campus, Linh Trung', vehicles: 14, parking: 10, chargers: 4, lat: 10.8766, lon: 106.7960 },
+    { route: 'VNU Student Cultural House Hub', name: 'VNU Student Cultural House Hub', location: 'VNU campus, Linh Trung', vehicles: 14, parking: 10, chargers: 4, lat: 10.8732, lon: 106.7990 },
+    { route: 'VNU Dormitory Zone B Hub', name: 'VNU Dormitory Zone B Hub', location: 'VNU campus, Linh Trung', vehicles: 16, parking: 12, chargers: 4, lat: 10.8692, lon: 106.7955 },
+    { route: 'VNU Campus East Gate Hub', name: 'VNU Campus East Gate Hub', location: 'VNU campus east gate', vehicles: 18, parking: 14, chargers: 6, lat: 10.8785, lon: 106.8067 },
+    { route: 'VNU Faculty Cluster Hub', name: 'VNU Faculty Cluster Hub', location: 'VNU campus, Linh Trung', vehicles: 14, parking: 10, chargers: 4, lat: 10.8678, lon: 106.8007 }
   ];
 
   function mergeHubs(existing = [], defaults = []) {
-    const hubs = [...existing];
-    defaults.forEach(hub => { if (!hubs.some(current => current.name === hub.name)) hubs.push({ ...hub }); });
+    const hubs = campusHubs(existing);
+    campusHubs(defaults).forEach(hub => { if (!hubs.some(current => current.name === hub.name)) hubs.push({ ...hub }); });
     return hubs;
   }
 
@@ -53,8 +35,17 @@
     });
   }
 
+  function demoVehicles(hubs = demoHubs) {
+    // shortcut: show six anonymous sample units per Hub; use paginated fleet storage when real inventory is connected.
+    return hubs.flatMap((hub, hubIndex) => Array.from({ length: Math.min(6, Math.max(0, Math.trunc(Number(hub.vehicles) || 0))) }, (_, index) => {
+      const type = index % 3 === 0 ? 'Pedal-assist electric bicycle' : 'Electric motorcycle';
+      const battery = 35 + ((hubIndex * 17 + index * 19) % 66);
+      return { id: `${hub.name}-vehicle-${String(index + 1).padStart(3, '0')}`, hub: hub.name, type, battery, rangeKm: Math.round(battery / 100 * (type === 'Electric motorcycle' ? 90 : 60)) };
+    }));
+  }
+
   function campusHubs(hubs) {
-    return hubs.filter(hub => /Linh Trung|University Station/i.test(hub.location || ''));
+    return hubs.filter(hub => Number(hub.lat) >= 10.863 && Number(hub.lat) <= 10.887 && Number(hub.lon) >= 106.775 && Number(hub.lon) <= 106.814);
   }
 
   function noticesForUser(notices = [], reservations = []) {
@@ -147,17 +138,23 @@
     return expired;
   }
 
-  function transitionChargingSession(session, action, chargerStatus = 'Out of service') {
+  function transitionChargingSession(session, action, chargerStatus = 'Out of service', now = new Date()) {
+    const timestamp = new Date(now).toISOString();
     if (action === 'start') {
       if (session.status !== 'Awaiting connection') throw new Error('Session cannot start from its current status.');
       if (session.chargerStatus !== 'Available') throw new Error('Charging point is unavailable.');
-      return { ...session, status: 'Charging', chargerStatus: 'Charging' };
+      return { ...session, status: 'Charging', chargerStatus: 'Charging', startedAt: timestamp };
     }
     if (!['stop', 'interrupt'].includes(action)) throw new Error('Unknown charging action.');
     if (session.status !== 'Charging') throw new Error('Session cannot end from its current status.');
     if (action === 'interrupt' && !['Available', 'Out of service'].includes(chargerStatus)) throw new Error('Invalid charging point status.');
     return action === 'stop'
-      ? { ...session, status: 'Completed', chargerStatus: 'Available' }
+      ? (() => {
+        // shortcut: estimate 1.5 kWh per hour until a charger meter supplies measured energy.
+        const hours = Math.max(0, new Date(timestamp) - new Date(session.startedAt || timestamp)) / 3600000;
+        const energyKwh = Math.round(hours * 1.5 * 10) / 10;
+        return { ...session, status: 'Completed', chargerStatus: 'Available', completedAt: timestamp, energy: `${energyKwh.toFixed(1)} kWh`, finalCharge: Math.ceil(energyKwh * (Number(session.ratePerKwh) || 0)) };
+      })()
       : { ...session, status: 'Interrupted', chargerStatus };
   }
 
@@ -234,7 +231,7 @@
     return { baselineVehicles, projectedVehicles: vehicles, baselineBookings, projectedBookings, baselineCapacity: Math.round(baselineCapacity), projectedCapacity: Math.round(capacity), baselineUtilization, projectedUtilization, projectedAvailableChargers: chargers, recommendation };
   }
 
-  const api = { demoHubs, mergeHubs, filterHubs, campusHubs, noticesForUser, operationalNotifications, reservationChargeLabel, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
+  const api = { demoHubs, demoVehicles, mergeHubs, filterHubs, campusHubs, noticesForUser, operationalNotifications, reservationChargeLabel, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
   if (typeof module !== 'undefined') module.exports = api;
   root.MobilityDomain = api;
 })(globalThis);
