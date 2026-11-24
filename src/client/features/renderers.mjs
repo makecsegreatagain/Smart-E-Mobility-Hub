@@ -46,7 +46,8 @@ export function createRenderers({ state, MobilityDomain, esc, freeParking, curre
   }
   function renderNotifications() {
     const list = document.querySelector('#notifications .activity');
-    const notices = state.role === 'User' ? MobilityDomain.noticesForUser(state.notices, state.reservations).map(n => ({ id: `notice-${n.id}`, title: n.title, body: n.message, when: n.updated || 'Service notice', read: state.noticeReads[n.id] === true || state.noticeReads[n.id] === n.updated })) : [];
+    const delivered = new Set((state.notifications || []).map(item => String(item.noticeId)).filter(Boolean));
+    const notices = state.role === 'User' ? MobilityDomain.noticesForUser(state.notices, state.reservations).filter(n => !delivered.has(String(n.id))).map(n => ({ id: `notice-${n.id}`, noticeId: n.id, title: n.title, body: n.message, when: n.updated || 'Service notice', read: state.noticeReads[n.id] === true || state.noticeReads[n.id] === n.updated })) : [];
     const items = state.role === 'User' ? [...notices, ...state.notifications] : [];
     list.innerHTML = items.length ? items.map(n => `<button class="event notification-event" data-notification="${esc(n.id)}"><span class="bubble">${n.read ? '✓' : '♧'}</span><span><b>${esc(n.title || n.text)}</b><small>${esc(n.when)}</small></span></button>`).join('') : '<p class="notice">No notifications yet. Updates will appear here.</p>';
     const bell = document.getElementById('notif');
@@ -70,7 +71,9 @@ export function createRenderers({ state, MobilityDomain, esc, freeParking, curre
     values[3].textContent = next ? next.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'None'; values[3].nextElementSibling.textContent = next ? `${next.name} · ${next.hub}` : 'No upcoming reservations';
     const hubs = [...state.hubs].sort((a, b) => (state.hubSettings[b.name]?.availableVehicles || 0) - (state.hubSettings[a.name]?.availableVehicles || 0)).slice(0, 3);
     document.querySelector('#overview .dashboard-grid .hublist').innerHTML = hubs.map(hub => `<div class="hub"><span class="hubicon">⌖</span><span><b>${esc(hub.name)}</b><small>${esc(hub.location)}</small></span><div class="capacity"><span class="badge">${state.hubSettings[hub.name]?.status || 'Open'}</span><small>${state.hubSettings[hub.name]?.availableVehicles || 0} vehicles · ${freeParking(hub.name)} parking</small></div></div>`).join('');
-    const recent = state.notifications.slice(0, 3);
+    const delivered = new Set((state.notifications || []).map(item => String(item.noticeId)).filter(Boolean));
+    const notices = state.role === 'User' ? MobilityDomain.noticesForUser(state.notices, state.reservations).filter(n => !delivered.has(String(n.id))).map(n => ({ title: n.title, when: n.updated || 'Service notice', read: state.noticeReads[n.id] === true || state.noticeReads[n.id] === n.updated })) : [];
+    const recent = [...notices, ...(state.notifications || [])].slice(0, 3);
     document.querySelector('#overview .dashboard-grid .activity').innerHTML = recent.length ? recent.map(n => `<div class="event"><span class="bubble">${n.read ? '✓' : '♧'}</span><span><b>${esc(n.title || n.text)}</b><small>${esc(n.when)}</small></span></div>`).join('') : '<p class="notice">No recent activity.</p>';
     document.getElementById('overviewDate').textContent = new Date().toLocaleDateString([], { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).toUpperCase();
     const hour = new Date().getHours();

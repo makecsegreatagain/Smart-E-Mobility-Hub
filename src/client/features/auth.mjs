@@ -1,6 +1,7 @@
-export async function initializeAuth({ apiRequest, document, location, readFormValues, onError = () => {} }) {
+export async function initializeAuth({ apiRequest, document, location, readFormValues, onError = () => {}, sessionStorage = globalThis.sessionStorage }) {
   let currentAccount = null;
   try { currentAccount = await apiRequest('/api/session'); } catch {}
+  if (currentAccount) sessionStorage?.setItem('mobility-role', currentAccount.role);
   document.getElementById('authGate').hidden = Boolean(currentAccount);
 
   const form = document.getElementById('authForm'), submit = document.getElementById('authSubmit'), error = document.getElementById('authError');
@@ -9,7 +10,8 @@ export async function initializeAuth({ apiRequest, document, location, readFormV
     submit.disabled = true;
     error.textContent = '';
     try {
-      await apiRequest(form.dataset.mode === 'register' ? '/api/register' : '/api/login', { method: 'POST', body: JSON.stringify(readFormValues(form)) });
+      const account = await apiRequest(form.dataset.mode === 'register' ? '/api/register' : '/api/login', { method: 'POST', body: JSON.stringify(readFormValues(form)) });
+      sessionStorage?.setItem('mobility-role', account.role);
       location.reload();
     } catch (problem) { error.textContent = problem.message; }
     finally { submit.disabled = false; }
@@ -25,7 +27,7 @@ export async function initializeAuth({ apiRequest, document, location, readFormV
     error.textContent = '';
   });
   document.getElementById('logoutBtn').addEventListener('click', async () => {
-    try { await apiRequest('/api/logout', { method: 'POST' }); location.reload(); }
+    try { await apiRequest('/api/logout', { method: 'POST' }); sessionStorage?.removeItem('mobility-role'); location.reload(); }
     catch { onError('Could not sign out.'); }
   });
   return currentAccount;

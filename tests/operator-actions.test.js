@@ -31,6 +31,38 @@ test('confirming a hub edit persists the selected location', async () => {
   assert.equal(saved, 1);
 });
 
+test('notice, transfer, and hub forms set actions accepted by confirm', async () => {
+  const { initializeOperatorActions } = await import('../src/client/features/operator-actions.mjs');
+  let clickHandler;
+  const actions = [];
+  initializeOperatorActions({
+    document: { addEventListener(type, handler) { if (type === 'click') clickHandler = handler; } },
+    state: { hubs: [{ name: 'Campus', location: 'Thu Duc' }] },
+    modal() {}, setAction: action => actions.push(action), hubOptions: () => '<option>Campus</option>', esc: value => String(value)
+  });
+  for (const [ui, expected] of [['new-notice', 'notice'], ['transfer', 'transfer'], ['add-hub', 'add-hub']]) {
+    clickHandler({ target: { closest: () => ({ dataset: { ui } }) } });
+    assert.deepEqual(actions.at(-1), { kind: expected });
+  }
+});
+
+test('confirming a service notice publishes and renders it', async () => {
+  const { initializeOperatorActions } = await import('../src/client/features/operator-actions.mjs');
+  const state = { notices: [] };
+  let saved = 0, rendered = 0;
+  const feature = initializeOperatorActions({
+    document: { addEventListener() {} }, state, closeModal() {}, message() {}, notify() {},
+    save() { saved++; }, renderNotices() { rendered++; }
+  });
+  assert.equal(await feature.confirm({ kind: 'notice' }, { title: 'Service update', target: 'Campus users', message: 'Hub temporarily closed' }), true);
+  assert.equal(state.notices[0].title, 'Service update');
+  assert.equal(state.notices[0].target, 'Campus users');
+  assert.equal(state.notices[0].message, 'Hub temporarily closed');
+  assert.equal(state.notices[0].status, 'Published');
+  assert.equal(saved, 1);
+  assert.equal(rendered, 1);
+});
+
 test('approving a transfer moves inventory only when destination capacity is available', async () => {
   const { initializeOperatorActions } = await import('../src/client/features/operator-actions.mjs');
   let clickHandler;

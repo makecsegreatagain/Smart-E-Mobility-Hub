@@ -4,7 +4,9 @@ export function initializeUserActions({ document, state, domain, apiRequest, mod
     if (!button) return;
     if (button.dataset.notification) {
       const id = button.dataset.notification, notice = id.startsWith('notice-') && state.notices.find(item => String(item.id) === id.slice(7)), item = state.notifications.find(entry => String(entry.id) === id);
-      if (notice) state.noticeReads[notice.id] = notice.updated || true; else if (item) item.read = true; else return;
+      if (notice) state.noticeReads[notice.id] = notice.updated || true;
+      if (item) item.read = true;
+      if (!notice && !item) return;
       event.stopImmediatePropagation(); save(); renderNotifications(); modal(notice?.title || item?.title || item?.text, notice?.message || item?.body || item?.text, 'info'); return;
     }
     if (button.dataset.book) {

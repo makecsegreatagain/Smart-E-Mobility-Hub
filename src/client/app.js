@@ -42,7 +42,31 @@ if (MobilityDomain.expireReservations(state.reservations)) {
   save();
 }
 function save() { const revision = ++saveRevision; state.lastUpdated = new Date().toISOString(); state.reservations.forEach(r => { r.createdAt ||= state.lastUpdated; }); const snapshot = JSON.stringify(state); try { localStorage.setItem(`emotion-demo-${currentAccount?.id || 'local'}`, snapshot); } catch { message('Could not save demo data in this browser.'); } if (location.protocol !== 'file:') saveQueue = saveQueue.then(() => apiRequest('/api/state', { method: 'PUT', body: snapshot })).then(() => { savedRevision = revision; }).catch(() => message('Could not save demo data to the local server.')); renderFreshness(); if (document.getElementById('networkHubRows')) renderNetwork(); if (document.querySelector('#statistics .stats')) renderStatistics(); }
-async function syncSharedState() { if (!currentAccount || savedRevision !== saveRevision) return false; const remote = await apiRequest('/api/state'); if (!remote) return false; const fields = ['hubs', 'hubSettings', 'transfers', 'chargingSessions', 'chargingSchedule', 'tariffs', 'notices', 'alerts', 'incidents', 'reservations', 'notifications', 'noticeReads', 'profile', 'lastUpdated']; if (!fields.some(key => key in remote && JSON.stringify(state[key]) !== JSON.stringify(remote[key]))) return true; fields.forEach(key => { if (key in remote) state[key] = remote[key]; }); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderChargingPoints(); renderNetwork(); renderStatistics(); renderFreshness(); renderRole(); return true; }
+async function syncSharedState() {
+  if (!currentAccount || savedRevision !== saveRevision) return false;
+  const remote = await apiRequest('/api/state'); if (!remote) return false;
+  const fields = ['hubs', 'hubSettings', 'transfers', 'chargingSessions', 'chargingSchedule', 'tariffs', 'notices', 'alerts', 'incidents', 'reservations', 'notifications', 'noticeReads', 'profile', 'lastUpdated'];
+  const changed = fields.filter(key => key in remote && JSON.stringify(state[key]) !== JSON.stringify(remote[key]));
+  const updates = MobilityDomain.operationalNotifications({ role: state.role, previousHubSettings: state.hubSettings, hubSettings: remote.hubSettings || state.hubSettings, previousIncidents: state.incidents, incidents: remote.incidents || state.incidents, reservations: remote.reservations || state.reservations, when: remote.lastUpdated || new Date().toISOString() });
+  if (!changed.length && !updates.length) return true;
+  changed.forEach(key => { state[key] = remote[key]; });
+  let addedNotifications = false;
+  for (const update of updates) if (!state.notifications.some(item => item.id === update.id)) { state.notifications.unshift(update); addedNotifications = true; }
+  if (addedNotifications && !changed.includes('notifications')) changed.push('notifications');
+  const has = (...keys) => keys.some(key => changed.includes(key));
+  if (has('hubs', 'hubSettings')) { renderHubSettings(); renderNetwork(); renderParkingAvailability(); renderStatistics(); renderTransfers(); }
+  if (has('transfers')) renderTransfers();
+  if (has('chargingSessions')) renderChargingSessions();
+  if (has('chargingSchedule')) renderChargingSchedule();
+  if (has('reservations')) { renderReservations(); renderParkingAvailability(); renderActiveSession(); renderOverview(); renderStatistics(); renderNotifications(); }
+  if (has('incidents', 'alerts')) { renderIncidents(); renderUserReports(); renderNetwork(); renderNotifications(); }
+  if (has('notices', 'noticeReads', 'notifications')) { renderNotices(); renderNotifications(); renderOverview(); }
+  if (has('tariffs')) renderVehicleAvailability();
+  if (has('profile')) renderRole();
+  if (has('lastUpdated')) renderFreshness();
+  if (addedNotifications) save();
+  return true;
+}
 function renderFreshness() { const time = new Date(state.lastUpdated), stale = Date.now() - time > 5 * 60_000, label = `${stale ? 'Stale demo snapshot' : 'Demo snapshot updated'} · ${time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; document.querySelectorAll('#snapshotTime, #networkFreshness').forEach(el => { el.textContent = label; el.classList.toggle('warn', stale); }); }
 function message(text) { toast.textContent = text; toast.classList.add('show'); clearTimeout(timer); timer = setTimeout(() => toast.classList.remove('show'), 2600); }
 function currentTariff(key, fallback) { return state.tariffs?.effective && state.tariffs.effective > new Date().toISOString().slice(0, 10) ? fallback : Number(state.tariffs?.[key] ?? fallback); }
@@ -72,14 +96,15 @@ function initJourneyMap() {
   journeyOverlays = L.layerGroup().addTo(journeyMap);
 }
 const { showPage } = createRouter({ pages, userPages, operatorPages, getRole: () => state.role, document, window, onPageEnter: {
+  notifications: () => renderNotifications(),
   hubs: () => { initHubMap(); requestAnimationFrame(() => hubMap?.invalidateSize()); },
   journey: () => { initJourneyMap(); requestAnimationFrame(() => journeyMap?.invalidateSize()); }
 } });
 function renderRole() {
-  document.querySelector('[data-role="User"]').hidden = state.role !== 'User';
-  document.querySelector('[data-role="Operator"]').hidden = state.role !== 'Operator';
+  document.querySelectorAll('[data-role="User"]').forEach(element => { element.hidden = state.role !== 'User'; });
+  document.querySelectorAll('[data-role="Operator"]').forEach(element => { element.hidden = state.role !== 'Operator'; });
   const label = document.querySelector('.account small'); if (label) label.textContent = state.role === 'User' ? 'Mobility user' : 'System operator';
-  const displayName = state.profile?.name || currentAccount?.email?.split('@')[0] || 'Signed out', name = document.querySelector('.account b');
+  const accountName = state.profile?.name?.trim() || currentAccount?.email?.split('@')[0]?.trim() || '', displayName = accountName || 'Signed out', name = document.querySelector('.account b');
   if (name) name.textContent = displayName;
   document.querySelectorAll('.avatar').forEach(avatar => { avatar.textContent = displayName.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || '—'; });
   const quick = state.role === 'User' ? [['overview', '⌂', 'Home'], ['hubs', '⌖', 'Hubs'], ['reservations', '▤', 'Bookings'], ['account', '◉', 'Account']] : [['network', '◫', 'Network'], ['alerts', '♧', 'Alerts'], ['schedule', 'ϟ', 'Schedule'], ['sessions', '⚡', 'Sessions']];
@@ -87,10 +112,10 @@ function renderRole() {
   const accountEmail = document.querySelector('#accountForm [name="email"]'), accountRole = document.getElementById('accountRole');
   if (accountEmail) accountEmail.value = currentAccount?.email || '';
   if (accountRole) accountRole.textContent = currentAccount?.role || state.role;
-  const accountName = document.querySelector('#accountForm [name="name"]');
-  if (accountName) accountName.value = state.profile?.name || currentAccount?.email?.split('@')[0] || '';
+  const accountNameField = document.querySelector('#accountForm [name="name"]');
+  if (accountNameField) accountNameField.value = accountName;
   const greetingName = document.getElementById('greetingName');
-  if (greetingName) greetingName.textContent = state.profile?.name || currentAccount?.email?.split('@')[0] || 'there';
+  if (greetingName) greetingName.textContent = accountName || 'there';
   for (const key of ['phone', 'preference']) { const field = document.querySelector(`#accountForm [name="${key}"]`); if (field && state.profile?.[key]) field.value = state.profile[key]; }
   if (state.tariffs) for (const [key, value] of Object.entries(state.tariffs)) { const field = document.querySelector(`#tariffForm [name="${key}"]`); if (field) field.value = value; }
 }
@@ -212,6 +237,6 @@ document.getElementById('modalOk').onclick = async () => {
   }
   save(); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications();
 };
-await mountRolePages(); addressFlow.populateCampusPicker(); document.querySelector('#parkingForm select[name=hub]').innerHTML = hubOptions('HCMUT Main Campus'); document.getElementById('simulationHub').innerHTML = hubOptions('VNU Central Library'); document.getElementById('scenarioVehicles').value = state.hubSettings['VNU Central Library']?.availableVehicles || 0; const statsHub = document.querySelector('#statistics .panelhead select'); statsHub.innerHTML = `<option>All hubs</option>${state.hubs.map(h => `<option>${esc(h.name)}</option>`).join('')}`; const departure = document.querySelector('#journey input[type="datetime-local"]'); const departureTime = new Date(Date.now() + 60 * 60_000); departure.value = new Date(departureTime.getTime() - departureTime.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); renderRole(); initializeViewMode({ document, window, onChange: () => { if (hubMap) requestAnimationFrame(() => hubMap.invalidateSize()); } }); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderActiveSession(); renderHubDiscovery(); renderFreshness(); renderNetwork(); renderStatistics(); setInterval(renderFreshness, 60_000); setInterval(() => { if (document.visibilityState === 'visible') syncSharedState().catch(() => {}); }, 3000); setInterval(() => { const expiring = state.reservations.filter(r => r.status === 'Confirmed' && r.pickupAt && Date.now() > new Date(r.pickupAt).getTime() + 15 * 60000), expired = MobilityDomain.expireReservations(state.reservations); if (!expired) return; expiring.filter(r => r.type.startsWith('Vehicle')).forEach(r => { state.hubSettings[r.hub] ||= {}; const hub = state.hubs.find(h => h.name === r.hub); if (hub) state.hubSettings[r.hub].availableVehicles = Math.min(hub.vehicles, (state.hubSettings[r.hub].availableVehicles || 0) + 1); }); notify(`${expired} unclaimed vehicle reservation(s) expired; resources were released.`); message('Expired reservations released.'); save(); renderReservations(); renderParkingAvailability(); renderHubSettings(); }, 60_000); showPage(state.role === 'User' ? 'overview' : 'network');
+await mountRolePages(); addressFlow.populateCampusPicker(); document.querySelector('#parkingForm select[name=hub]').innerHTML = hubOptions('HCMUT Main Campus'); document.getElementById('simulationHub').innerHTML = hubOptions('VNU Central Library'); document.getElementById('scenarioVehicles').value = state.hubSettings['VNU Central Library']?.availableVehicles || 0; const statsHub = document.querySelector('#statistics .panelhead select'); statsHub.innerHTML = `<option>All hubs</option>${state.hubs.map(h => `<option>${esc(h.name)}</option>`).join('')}`; const departure = document.querySelector('#journey input[type="datetime-local"]'); const departureTime = new Date(Date.now() + 60 * 60_000); departure.value = new Date(departureTime.getTime() - departureTime.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); renderRole(); initializeViewMode({ document, window, onChange: () => { if (hubMap) requestAnimationFrame(() => hubMap.invalidateSize()); } }); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderActiveSession(); renderHubDiscovery(); renderFreshness(); renderNetwork(); renderStatistics(); setInterval(renderFreshness, 60_000); setInterval(() => { if (document.visibilityState === 'visible') syncSharedState().catch(() => {}); }, 2_000); setInterval(() => { const expiring = state.reservations.filter(r => r.status === 'Confirmed' && r.pickupAt && Date.now() > new Date(r.pickupAt).getTime() + 15 * 60000), expired = MobilityDomain.expireReservations(state.reservations); if (!expired) return; expiring.filter(r => r.type.startsWith('Vehicle')).forEach(r => { state.hubSettings[r.hub] ||= {}; const hub = state.hubs.find(h => h.name === r.hub); if (hub) state.hubSettings[r.hub].availableVehicles = Math.min(hub.vehicles, (state.hubSettings[r.hub].availableVehicles || 0) + 1); }); notify(`${expired} unclaimed vehicle reservation(s) expired; resources were released.`); message('Expired reservations released.'); save(); renderReservations(); renderParkingAvailability(); renderHubSettings(); }, 60_000); showPage(state.role === 'User' ? 'overview' : 'network'); document.querySelector('.shell').hidden = !currentAccount; document.querySelector('.mobile-nav').hidden = !currentAccount; document.body.classList.remove('app-loading');
 
 })();

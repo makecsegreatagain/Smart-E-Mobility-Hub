@@ -119,6 +119,73 @@ test('registration grants operator access only to configured operator emails', a
   assert.equal((await userResponse.json()).role, 'User');
 });
 
+test('user and operator sessions remain isolated in separate tabs on one domain', async t => {
+  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'] });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const signUp = async email => {
+    const response = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'correct horse battery' }) });
+    return response.headers.get('set-cookie').split(';')[0];
+  };
+  const userCookie = await signUp('rider@example.test'), operatorCookie = await signUp('operator@example.test'), cookies = `${userCookie}; ${operatorCookie}`;
+  const session = role => fetch(`${base}/api/session`, { headers: { cookie: cookies, 'x-app-role': role } }).then(response => response.json());
+  assert.equal((await session('none')).error, 'Sign in required');
+  assert.equal((await session('User')).role, 'User');
+  assert.equal((await session('Operator')).role, 'Operator');
+  const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie: cookies, 'x-app-role': 'Operator' } });
+  assert.match(logout.headers.get('set-cookie'), /^sid-operator=/);
+  assert.equal((await session('User')).role, 'User');
+  assert.equal((await session('Operator')).error, 'Sign in required');
+});
+
+test('operator service notices reach user notification inboxes and survive a stale user save', async t => {
+  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'] });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const signUp = async email => {
+    const response = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'correct horse battery' }) });
+    return { cookie: response.headers.get('set-cookie').split(';')[0], account: await response.json() };
+  };
+  const operator = await signUp('operator@example.test'), user = await signUp('rider@example.test');
+  const request = (account, method = 'GET', body) => fetch(`${base}/api/state`, { method, headers: { cookie: account.cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const staleUserState = await (await request(user)).json();
+  const operatorState = await (await request(operator)).json();
+  operatorState.notices = [{ id: 'notice-1', title: 'Metro service update', target: 'All users', message: 'Service resumes at 5 PM.', status: 'Published', updated: '2026-11-24 10:00' }];
+  assert.equal((await request(operator, 'PUT', operatorState)).status, 200);
+  let delivered = await (await request(user)).json();
+  assert.equal(delivered.notifications.some(item => item.noticeId === 'notice-1' && item.body === 'Service resumes at 5 PM.'), true);
+  assert.equal((await request(user, 'PUT', staleUserState)).status, 200);
+  delivered = await (await request(user)).json();
+  assert.equal(delivered.notifications.some(item => item.noticeId === 'notice-1'), true);
+});
+
+test('operator service and incident changes reach the affected user inbox', async t => {
+  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'] });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const signUp = async email => {
+    const response = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'correct horse battery' }) });
+    return { cookie: response.headers.get('set-cookie').split(';')[0], account: await response.json() };
+  };
+  const operator = await signUp('operator@example.test'), user = await signUp('rider@example.test');
+  const request = (account, method = 'GET', body) => fetch(`${base}/api/state`, { method, headers: { cookie: account.cookie, 'x-app-role': account.account.role, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const hub = 'HCMUT Main Campus', userState = await (await request(user)).json();
+  userState.reservations.push({ id: 'watch-hub', type: 'Parking', hub, status: 'Confirmed' });
+  userState.incidents.push({ id: 'incident-1', title: 'Broken charger', hub, status: 'Submitted', outcome: 'Awaiting operator review' });
+  assert.equal((await request(user, 'PUT', userState)).status, 200);
+  const operatorState = await (await request(operator)).json();
+  operatorState.hubSettings[hub].status = 'Suspended';
+  operatorState.incidents[0].status = 'Resolved';
+  operatorState.incidents[0].outcome = 'Charger replaced';
+  assert.equal((await request(operator, 'PUT', operatorState)).status, 200);
+  const inbox = (await (await request(user)).json()).notifications;
+  assert.equal(inbox.some(item => item.type === 'service-change' && item.body.includes(hub)), true);
+  assert.equal(inbox.some(item => item.type === 'incident-update' && item.body.includes('Charger replaced')), true);
+});
+
 test('operator inventory and user vehicle reservations stay in sync across accounts', async t => {
   const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'] });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

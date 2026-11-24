@@ -7,3 +7,6 @@
 input[aria-invalid="true"]{border-color:var(--red)!important;box-shadow:0 0 0 2px #d75c5320}
 
 .modal{max-height:calc(100dvh - 40px);overflow-y:auto}
+
+.sidebar [data-role][hidden]{display:none!important}
+.page[data-role][hidden]{display:none!important}

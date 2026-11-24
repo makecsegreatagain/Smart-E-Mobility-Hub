@@ -30,6 +30,22 @@ test('users see all-user notices and hub notices for active bookings only', () =
   assert.deepEqual(domain.noticesForUser(notices, reservations).map(notice => notice.id), ['all', 'campus']);
 });
 
+test('user operational notifications cover subscribed hub and incident changes only', () => {
+  const when = '2026-11-24T10:00:00.000Z';
+  const events = domain.operationalNotifications({
+    role: 'User', when,
+    previousHubSettings: { Campus: { status: 'Open', service: 'All services active' } },
+    hubSettings: { Campus: { status: 'Suspended', service: 'All services active' } },
+    reservations: [{ hub: 'Campus', status: 'Confirmed' }],
+    previousIncidents: [{ id: 'i1', title: 'Charger fault', status: 'Submitted', outcome: '' }],
+    incidents: [{ id: 'i1', title: 'Charger fault', status: 'Resolved', outcome: 'Replaced' }]
+  });
+  assert.equal(events.length, 2);
+  assert.deepEqual(events.map(item => item.type), ['service-change', 'incident-update']);
+  assert.equal(domain.operationalNotifications({ role: 'Operator', when, hubSettings: { Campus: { status: 'Suspended' } } }).length, 0);
+  assert.equal(domain.operationalNotifications({ role: 'User', when, previousHubSettings: {}, hubSettings: { Campus: { status: 'Suspended' } } }).length, 0);
+});
+
 test('address fallback contains only hubs in the National University area', () => {
   assert.deepEqual(domain.campusHubs(domain.demoHubs).map(hub => hub.name), [
     'Metro Suoi Tien', 'VNU Central Library', 'VNU Dormitory Hub', 'HCMUS Campus Hub',
@@ -83,6 +99,26 @@ test('what-if projections use hub capacity and leave source state unchanged', ()
   assert.equal(result.baselineUtilization, 60);
   assert.equal(result.projectedUtilization, 80);
   assert.ok(result.projectedAvailableVehicles < result.baselineAvailableVehicles);
+});
+
+test('each demand what-if scenario changes its matching projection', () => {
+  const hub = { name: 'Metro', availableVehicles: 10, availableChargers: 4 };
+  const run = scenario => domain.simulateDemandScenario({ hub, scenario, availableVehicles: 10, baselineVehicles: 10, baselineBookings: 20, averageSpeed: 25, weather: 'Clear' });
+  const results = [
+    run('Metro arrival surge'), run('Charging demand spike'), run('Hub at full capacity'),
+    run('Vehicle concentration'), run('Low battery vehicles'), run('Charger outage'),
+    run('Vehicle failure'), run('Hub outage')
+  ];
+  assert.ok(results[0].projectedBookings > 20, 'metro arrivals should add demand');
+  assert.equal(results[1].projectedAvailableChargers, 2);
+  assert.equal(results[1].recommendation, 'Prioritize charging capacity or redirect charging requests to nearby hubs.');
+  assert.equal(results[2].projectedUtilization, 100);
+  assert.equal(results[3].projectedVehicles, 6);
+  assert.equal(results[4].projectedVehicles, 7);
+  assert.equal(results[5].projectedAvailableChargers, 0);
+  assert.equal(results[6].projectedVehicles, 9);
+  assert.equal(results[7].projectedVehicles, 0);
+  assert.equal(new Set(results.map(result => `${result.projectedBookings}/${result.projectedVehicles}/${result.projectedCapacity}/${result.projectedAvailableChargers}/${result.recommendation}`)).size, 8);
 });
 
 test('charger outage projection reduces available chargers without changing other hubs', () => {

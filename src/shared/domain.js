@@ -61,6 +61,24 @@
     return notices.filter(notice => notice.status === 'Published' && (notice.target === 'All users' || reservations.some(reservation => reservation.hub === notice.target.replace(/\s+users$/i, '') && ['Confirmed', 'Picked up'].includes(reservation.status))));
   }
 
+  function operationalNotifications({ role, previousHubSettings = {}, hubSettings = {}, previousIncidents = [], incidents = [], reservations = [], when }) {
+    if (role !== 'User') return [];
+    const events = [];
+    for (const [hub, settings] of Object.entries(hubSettings)) {
+      const old = previousHubSettings[hub] || {}, changes = [];
+      if (old.status !== settings.status) changes.push(`Status: ${settings.status || 'Open'}`);
+      if (old.service !== settings.service) changes.push(`Services: ${settings.service || 'All services active'}`);
+      if (!changes.length || !reservations.some(item => item.hub === hub && ['Confirmed', 'Picked up'].includes(item.status))) continue;
+      events.push({ id: `service-${hub}-${when}`, type: 'service-change', title: `Service update at ${hub}`, body: `${hub} · ${changes.join(' · ')}`, when, read: false });
+    }
+    const oldIncidents = new Map(previousIncidents.map(item => [String(item.id), item]));
+    for (const incident of incidents) {
+      const old = oldIncidents.get(String(incident.id));
+      if (old && (old.status !== incident.status || old.outcome !== incident.outcome)) events.push({ id: `incident-${incident.id}-${when}`, type: 'incident-update', title: `Incident update: ${incident.title}`, body: `${incident.status} · ${incident.outcome || incident.title}`, when, read: false });
+    }
+    return events;
+  }
+
   function reservationChargeLabel(reservation) {
     if (reservation.finalCharge != null) return `₫${Math.ceil(reservation.finalCharge).toLocaleString()}k`;
     if (reservation.estimatedCost != null) return `₫${Math.ceil(reservation.estimatedCost).toLocaleString()}`;
@@ -207,15 +225,16 @@
     if (kind.includes('hub outage')) { vehicles = 0; chargers = 0; }
     const capacity = vehicles * Math.max(0, Number(averageSpeed) || 0) * weatherFactor / 5;
     let projectedBookings = Math.max(0, Math.round(Number(baselineBookings) + Number(bookingDelta)));
+    if (kind.includes('metro arrival surge')) projectedBookings += Math.ceil(Math.max(1, Number(baselineBookings) || 0) * 0.5);
     if (kind.includes('full capacity')) projectedBookings = Math.max(projectedBookings, capacity);
     const utilization = demand => capacity ? Math.min(100, Math.round(demand / capacity * 100)) : demand ? 100 : 0;
     const baselineUtilization = baselineCapacity ? Math.min(100, Math.round(Math.max(0, baselineBookings) / baselineCapacity * 100)) : baselineBookings ? 100 : 0;
     const projectedUtilization = kind.includes('full capacity') ? 100 : utilization(projectedBookings);
-    const recommendation = kind.includes('hub outage') ? 'Redirect trips to another hub.' : kind.includes('charger outage') ? 'Redirect charging sessions to a compatible nearby hub.' : projectedUtilization >= 85 ? 'Add vehicles or redirect bookings to nearby hubs.' : 'Current vehicle capacity can serve the projected bookings.';
+    const recommendation = kind.includes('hub outage') ? 'Redirect trips to another hub.' : kind.includes('charger outage') ? 'Redirect charging sessions to a compatible nearby hub.' : kind.includes('charging demand') ? 'Prioritize charging capacity or redirect charging requests to nearby hubs.' : kind.includes('low battery') ? 'Charge low-battery vehicles before assigning them to trips.' : kind.includes('concentration') ? 'Redistribute vehicles to hubs with shortages.' : kind.includes('vehicle failure') ? 'Remove failed vehicles from service and dispatch replacements.' : kind.includes('metro arrival surge') ? 'Stage vehicles near the metro hub and redirect overflow bookings.' : kind.includes('full capacity') ? 'Redirect arrivals to a nearby hub with free capacity.' : projectedUtilization >= 85 ? 'Add vehicles or redirect bookings to nearby hubs.' : 'Current vehicle capacity can serve the projected bookings.';
     return { baselineVehicles, projectedVehicles: vehicles, baselineBookings, projectedBookings, baselineCapacity: Math.round(baselineCapacity), projectedCapacity: Math.round(capacity), baselineUtilization, projectedUtilization, projectedAvailableChargers: chargers, recommendation };
   }
 
-  const api = { demoHubs, mergeHubs, filterHubs, campusHubs, noticesForUser, reservationChargeLabel, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
+  const api = { demoHubs, mergeHubs, filterHubs, campusHubs, noticesForUser, operationalNotifications, reservationChargeLabel, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
   if (typeof module !== 'undefined') module.exports = api;
   root.MobilityDomain = api;
 })(globalThis);

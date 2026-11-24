@@ -2,7 +2,7 @@ const http = require('node:http');
 const { readFile, mkdir, rename, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { randomBytes, randomUUID, scryptSync, timingSafeEqual } = require('node:crypto');
-const { demoHubs, mergeHubs } = require('../shared/domain.js');
+const { demoHubs, mergeHubs, noticesForUser } = require('../shared/domain.js');
 
 const root = path.resolve(__dirname, '../..');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -31,6 +31,8 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
   const saveAccountState = async (user, input) => serializeStateWrite(async () => {
     const shared = await readShared(), personal = await readUserState(user.id);
     if (user.role === 'Operator') {
+      const previousNotices = shared.notices || [];
+      const previousHubSettings = structuredClone(shared.hubSettings || {}), previousIncidents = shared.incidents || [];
       for (const key of sharedKeys) if (key in input) {
         if (['incidents', 'alerts'].includes(key) && Array.isArray(input[key])) {
           const incoming = new Map(input[key].map(item => [String(item.id), item]));
@@ -40,6 +42,34 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
       }
       shared.lastUpdated = new Date().toISOString();
       await writeShared(shared);
+      const deliver = async (recipientId, notification) => {
+        const recipientState = await readUserState(recipientId), notifications = new Map((recipientState.notifications || []).map(item => [String(item.id), item]));
+        notifications.set(String(notification.id), notification);
+        await writeUserState(recipientId, { ...recipientState, notifications: [...notifications.values()] });
+      };
+      const published = (shared.notices || []).filter(notice => {
+        const old = previousNotices.find(item => String(item.id) === String(notice.id));
+        return notice.status === 'Published' && (!old || ['title', 'target', 'message', 'status', 'updated'].some(key => old[key] !== notice[key]));
+      });
+      if (published.length) for (const recipient of (await readAccounts()).filter(account => account.role === 'User')) {
+        const reservations = (shared.reservations || []).filter(item => item.ownerId === recipient.id);
+        for (const notice of published) if (noticesForUser([notice], reservations).length) {
+          await deliver(recipient.id, { id: `notice-${notice.id}`, noticeId: notice.id, title: notice.title, body: notice.message, when: notice.updated, read: false });
+        }
+      }
+      for (const [hub, settings] of Object.entries(shared.hubSettings || {})) {
+        const old = previousHubSettings[hub] || {}, changes = [];
+        if (old.status !== settings.status) changes.push(`Status: ${settings.status || 'Open'}`);
+        if (old.service !== settings.service) changes.push(`Services: ${settings.service || 'All services active'}`);
+        if (!changes.length) continue;
+        const recipients = new Set((shared.reservations || []).filter(item => item.hub === hub && item.ownerId && ['Confirmed', 'Picked up'].includes(item.status)).map(item => item.ownerId));
+        for (const recipientId of recipients) await deliver(recipientId, { id: `service-${hub}-${shared.lastUpdated}`, type: 'service-change', title: `Service update at ${hub}`, body: `${hub} · ${changes.join(' · ')}`, when: shared.lastUpdated, read: false });
+      }
+      const previousIncidentsById = new Map(previousIncidents.map(item => [String(item.id), item]));
+      for (const incident of shared.incidents || []) {
+        const old = previousIncidentsById.get(String(incident.id));
+        if (old && incident.ownerId && (old.status !== incident.status || old.outcome !== incident.outcome)) await deliver(incident.ownerId, { id: `incident-${incident.id}-${shared.lastUpdated}`, type: 'incident-update', title: `Incident update: ${incident.title}`, body: `${incident.status} · ${incident.outcome || incident.title}`, when: shared.lastUpdated, read: false });
+      }
       await writeUserState(user.id, { ...personal, notifications: input.notifications || personal.notifications || [], noticeReads: input.noticeReads || personal.noticeReads || {}, profile: input.profile || personal.profile, tariffs: undefined });
       return;
     }
@@ -73,7 +103,9 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
     for (const incident of incidents.filter(item => !oldIncidents.has(String(item.id)))) shared.alerts = [...(shared.alerts || []), { id: `incident-${incident.id}`, title: incident.title, detail: incident.detail, hub: incident.hub, priority: 'Medium', status: 'Open', outcome: '', ownerId: user.id }];
     shared.lastUpdated = new Date().toISOString();
     await writeShared(shared);
-    const savedPersonal = { ...personal, notifications: input.notifications || [], noticeReads: input.noticeReads || personal.noticeReads || {}, profile: input.profile, sessionStatus: input.sessionStatus };
+    const notifications = new Map((personal.notifications || []).map(item => [String(item.id), item]));
+    for (const item of Array.isArray(input.notifications) ? input.notifications : []) notifications.set(String(item.id), { ...notifications.get(String(item.id)), ...item });
+    const savedPersonal = { ...personal, notifications: [...notifications.values()], noticeReads: input.noticeReads || personal.noticeReads || {}, profile: input.profile, sessionStatus: input.sessionStatus };
     await writeUserState(user.id, savedPersonal);
   });
   const readAccounts = async () => ephemeral ? memoryAccounts : JSON.parse(await readFile(accountsFile, 'utf8').catch(error => error.code === 'ENOENT' ? '[]' : Promise.reject(error)));
@@ -83,16 +115,23 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
     const temp = `${accountsFile}.${process.pid}.tmp`;
     await writeFile(temp, JSON.stringify(accounts)); await rename(temp, accountsFile);
   };
+  const roleCookie = role => role === 'Operator' ? 'sid-operator' : 'sid-user';
+  const cookieValue = (req, name) => req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${name}=`))?.slice(name.length + 1);
   const userFor = req => {
-    const cookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('sid='));
-    const session = cookie && sessions.get(cookie.slice(4));
-    if (!session || session.expires < Date.now()) return null;
+    const role = req.headers['x-app-role'];
+    if (role === 'none') return null;
+    if (role && !['User', 'Operator'].includes(role)) return null;
+    const roleSessions = [cookieValue(req, 'sid-user'), cookieValue(req, 'sid-operator')].filter(Boolean);
+    const id = role
+      ? cookieValue(req, roleCookie(role)) || cookieValue(req, 'sid')
+      : cookieValue(req, 'sid') || (roleSessions.length === 1 ? roleSessions[0] : null), session = id && sessions.get(id);
+    if (!session || session.expires < Date.now() || role && session.user.role !== role) return null;
     return session.user;
   };
   const setSession = (req, res, user) => {
     const id = randomBytes(32).toString('hex'), secure = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? '; Secure' : '';
     sessions.set(id, { user, expires: Date.now() + 86400000 });
-    res.setHeader('set-cookie', `sid=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${secure}`);
+    res.setHeader('set-cookie', [`${roleCookie(user.role)}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${secure}`, `sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`]);
   };
   const readBody = async req => {
     let raw = '';
@@ -133,9 +172,9 @@ function createServer({ dataFile = path.join(root, 'data', 'state.json'), epheme
       return;
     }
     if (url.pathname === '/api/logout' && req.method === 'POST') {
-      const cookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('sid='));
-      if (cookie) sessions.delete(cookie.slice(4));
-      res.setHeader('set-cookie', 'sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); res.writeHead(204); res.end(); return;
+      const role = req.headers['x-app-role'], names = role && ['User', 'Operator'].includes(role) ? [roleCookie(role), 'sid'] : ['sid'];
+      names.map(name => cookieValue(req, name)).filter(Boolean).forEach(id => sessions.delete(id));
+      res.setHeader('set-cookie', names.map(name => `${name}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`)); res.writeHead(204); res.end(); return;
     }
     const payment = url.pathname.match(/^\/api\/reservations\/([^/]+)\/pay$/);
     if (payment) {

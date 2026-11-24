@@ -10,6 +10,22 @@ test('UI theme uses the two blues from the HCMUT logo', () => {
   assert.doesNotMatch(css, /--green:\s*#167a54/i);
 });
 
+test('user-only sidebar content stays hidden in the operator workspace', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(html, /<div class="help" data-role="User">/);
+  assert.match(css, /\.sidebar \[data-role\]\[hidden\]\{display:none!important\}/);
+  assert.match(app, /querySelectorAll\('\[data-role="User"\]'\)\.forEach/);
+});
+
+test('shared refresh does not repaint every operator panel for one changed field', () => {
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(app, /const changed = fields\.filter\(/);
+  assert.match(app, /if \(has\('hubs', 'hubSettings'\)\)/);
+  assert.doesNotMatch(app, /renderReservations\(\); renderIncidents\(\); renderNotices\(\); renderUserReports\(\); renderNotifications\(\); renderHubSettings\(\); renderTransfers\(\); renderChargingSessions\(\); renderChargingSchedule\(\); renderParkingAvailability\(\); renderChargingPoints\(\); renderNetwork\(\); renderStatistics\(\); renderFreshness\(\); renderRole\(\);/);
+});
+
 test('Mobility hubs page includes a keyless OpenStreetMap map with HCMC-bounded demo markers', () => {
   const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
   const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
@@ -96,6 +112,33 @@ test('overview and operator inbox do not show a fake account or stale sample act
   assert.match(app, /function notify\(text\) \{\s*if \(state\.role === 'Operator'\) return;/);
   assert.match(app, /if \(b\.id === 'refresh'\) \{[^}]*syncSharedState/);
   assert.match(renderers, /state\.noticeReads\[n\.id\] === n\.updated/);
+});
+
+test('overview greeting has a useful fallback and ignores whitespace-only profile names', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(html, /id="greetingText">Hello<\/span>, <span id="greetingName">there<\/span>/);
+  assert.match(app, /state\.profile\?\.name\?\.trim\(\)/);
+});
+
+test('role pages are isolated and notification refresh is near real-time', () => {
+  const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
+  const rolePages = readFileSync(new URL('../src/client/role-pages.html', `file://${__dirname}/`), 'utf8');
+  const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  assert.match(html, /<body class="app-loading">/);
+  assert.match(html, /<div data-role="Operator" hidden>/);
+  for (const id of ['overview', 'find', 'journey', 'charging', 'reservations', 'hubs', 'parking', 'notifications', 'reports']) {
+    assert.match(`${html}${rolePages}`, new RegExp(`<section class="page(?: active)?" id="${id}" data-role="User"`));
+  }
+  for (const id of ['network', 'alerts', 'statistics', 'hubadmin', 'transfers', 'schedule', 'tariffs', 'notices', 'sessions', 'simulation']) {
+    assert.match(`${html}${rolePages}`, new RegExp(`<section class="page" id="${id}" data-role="Operator"`));
+  }
+  assert.match(css, /\.page\[data-role\]\[hidden\]\{display:none!important\}/);
+  assert.match(app, /document\.querySelector\('\.shell'\)\.hidden = !currentAccount/);
+  assert.match(app, /document\.body\.classList\.remove\('app-loading'\)/);
+  assert.match(app, /syncSharedState\(\)\.catch\(\(\) => \{\}\); \}, 2_000\)/);
+  assert.match(app, /notifications:\s*\(\)\s*=>\s*renderNotifications\(\)/);
 });
 
 test('resolved address is shown with nearby hub results', () => {
