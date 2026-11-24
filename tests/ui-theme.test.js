@@ -80,6 +80,11 @@ test('reservation table has no enabled sample actions without reservations', () 
   assert.doesNotMatch(html, /<button class="link">Receipt<\/button>/);
 });
 
+test('payment modal keeps its confirmation button reachable on short screens', () => {
+  const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
+  assert.match(css, /\.modal\{[^}]*max-height:calc\(100dvh - 40px\)[^}]*overflow-y:auto/);
+});
+
 test('overview and operator inbox do not show a fake account or stale sample activity', () => {
   const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
   const pages = readFileSync(new URL('../src/client/role-pages.html', `file://${__dirname}/`), 'utf8');
