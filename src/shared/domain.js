@@ -1,6 +1,7 @@
 (function (root) {
   const demoHubs = [
     { route: 'Metro · Suoi Tien', name: 'Metro Suoi Tien', location: 'VNU campus east gate', vehicles: 34, parking: 28, chargers: 14, lat: 10.8798, lon: 106.8042 },
+    { route: 'HCMUT · Thu Duc Campus', name: 'HCMUT Thu Duc Campus Hub', aliases: ['Đại học Bách khoa', 'Ho Chi Minh City University of Technology Thu Duc Campus'], location: 'VNU campus, Linh Trung', vehicles: 18, parking: 14, chargers: 6, lat: 10.8762, lon: 106.7985 },
     { route: 'VNU · Central Library', name: 'VNU Central Library', location: 'VNU campus, Linh Trung', vehicles: 24, parking: 30, chargers: 10, lat: 10.8702, lon: 106.8027 },
     { route: 'VNU Dormitory Hub', name: 'VNU Dormitory Hub', location: 'VNU campus, Linh Trung', vehicles: 20, parking: 16, chargers: 6, lat: 10.8724, lon: 106.7993 },
     { route: 'HCMUS Campus Hub', name: 'HCMUS Campus Hub', location: 'VNU campus, Linh Trung', vehicles: 16, parking: 12, chargers: 4, lat: 10.8704, lon: 106.8002 },
@@ -17,6 +18,87 @@
     { route: 'VNU Faculty Cluster Hub', name: 'VNU Faculty Cluster Hub', location: 'VNU campus, Linh Trung', vehicles: 14, parking: 10, chargers: 4, lat: 10.8678, lon: 106.8007 }
   ];
 
+  class User {
+    constructor(record = {}) { Object.assign(this, record); }
+    updateProfile(profile) {
+      const name = String(profile?.name || '').trim();
+      if (!name) throw new Error('Enter a profile name.');
+      Object.assign(this, profile, { name });
+      return this;
+    }
+  }
+
+  class MobilityHub {
+    constructor(record = {}) { Object.assign(this, record); }
+    filterServices({ query = '', service = '' } = {}) {
+      const term = query.trim().toLowerCase();
+      return this.status !== 'Suspended' && (!term || `${this.name} ${this.location}`.toLowerCase().includes(term)) &&
+        !(service === 'Parking' && this.service === 'Restrict parking') &&
+        !(service === 'Charging' && this.service === 'Restrict charging') &&
+        !(service === 'Vehicle rentals' && this.service === 'Restrict vehicle rentals');
+    }
+  }
+
+  class Vehicle {
+    constructor(record = {}) { Object.assign(this, record); }
+    checkSuitability(requiredRangeKm = 0) {
+      return this.status === 'Available' && Number(this.battery) > 0 && Number(this.rangeKm) >= Number(requiredRangeKm);
+    }
+  }
+
+  class Reservation {
+    constructor(record = {}) { Object.assign(this, record); }
+    confirm() {
+      if (this.status !== 'AwaitingPayment') throw new Error('Only an unpaid reservation can be confirmed.');
+      this.status = 'Confirmed'; this.paymentStatus = 'Paid';
+      return this;
+    }
+    cancel() {
+      if (!['AwaitingPayment', 'Confirmed'].includes(this.status)) throw new Error('Reservation cannot be cancelled in its current status.');
+      this.status = 'Cancelled';
+      return this;
+    }
+    expireIfUnclaimed(now = Date.now()) {
+      if (this.status !== 'Confirmed' || !this.pickupAt || now <= new Date(this.pickupAt).getTime() + 15 * 60000) return false;
+      this.status = 'Expired';
+      return true;
+    }
+  }
+
+  class ChargingSession {
+    constructor(record = {}) { Object.assign(this, record); }
+    start(now = new Date()) {
+      if (this.status !== 'Awaiting connection') throw new Error('Session cannot start from its current status.');
+      if (this.chargerStatus !== 'Available') throw new Error('Charging point is unavailable.');
+      this.status = 'Charging'; this.chargerStatus = 'Charging'; this.startedAt = new Date(now).toISOString();
+      return this;
+    }
+    stop(now = new Date()) {
+      if (this.status !== 'Charging') throw new Error('Session cannot end from its current status.');
+      const timestamp = new Date(now).toISOString();
+      // shortcut: estimate 1.5 kWh per hour until a charger meter supplies measured energy.
+      const hours = Math.max(0, new Date(timestamp) - new Date(this.startedAt || timestamp)) / 3600000;
+      const energyKwh = Math.round(hours * 1.5 * 10) / 10;
+      Object.assign(this, { status: 'Completed', chargerStatus: 'Available', completedAt: timestamp, energy: `${energyKwh.toFixed(1)} kWh`, finalCharge: Math.ceil(energyKwh * (Number(this.ratePerKwh) || 0)) });
+      return this;
+    }
+    interrupt(chargerStatus = 'Out of service') {
+      if (this.status !== 'Charging') throw new Error('Session cannot end from its current status.');
+      if (!['Available', 'Out of service'].includes(chargerStatus)) throw new Error('Invalid charging point status.');
+      this.status = 'Interrupted'; this.chargerStatus = chargerStatus;
+      return this;
+    }
+  }
+
+  class Incident {
+    constructor(record = {}) { Object.assign(this, record); }
+    resolve({ priority = this.priority, outcome, status = 'Resolved' } = {}) {
+      if (!['High', 'Medium', 'Low'].includes(priority) || !['In progress', 'Resolved'].includes(status) || !String(outcome || '').trim()) throw new Error('Provide a valid priority, status, and outcome.');
+      Object.assign(this, { priority, status, outcome: String(outcome).trim() });
+      return this;
+    }
+  }
+
   function mergeHubs(existing = [], defaults = []) {
     const hubs = campusHubs(existing);
     campusHubs(defaults).forEach(hub => { if (!hubs.some(current => current.name === hub.name)) hubs.push({ ...hub }); });
@@ -24,15 +106,7 @@
   }
 
   function filterHubs(hubs, { query = '', service = '' } = {}) {
-    const term = query.trim().toLowerCase();
-    return hubs.filter(hub => {
-      if (hub.status === 'Suspended') return false;
-      if (term && !`${hub.name} ${hub.location}`.toLowerCase().includes(term)) return false;
-      if (service === 'Parking' && hub.service === 'Restrict parking') return false;
-      if (service === 'Charging' && hub.service === 'Restrict charging') return false;
-      if (service === 'Vehicle rentals' && hub.service === 'Restrict vehicle rentals') return false;
-      return true;
-    });
+    return hubs.filter(hub => new MobilityHub(hub).filterServices({ query, service }));
   }
 
   function demoVehicles(hubs = demoHubs) {
@@ -44,8 +118,12 @@
     }));
   }
 
+  function isCampusPoint(point) {
+    return Number(point.lat) >= 10.863 && Number(point.lat) <= 10.887 && Number(point.lon) >= 106.775 && Number(point.lon) <= 106.814;
+  }
+
   function campusHubs(hubs) {
-    return hubs.filter(hub => Number(hub.lat) >= 10.863 && Number(hub.lat) <= 10.887 && Number(hub.lon) >= 106.775 && Number(hub.lon) <= 106.814);
+    return hubs.filter(isCampusPoint);
   }
 
   function noticesForUser(notices = [], reservations = []) {
@@ -130,32 +208,17 @@
   function expireReservations(reservations, now = Date.now()) {
     let expired = 0;
     reservations.forEach(r => {
-      if (r.status === 'Confirmed' && r.pickupAt && now > new Date(r.pickupAt).getTime() + 15 * 60000) {
-        r.status = 'Expired';
-        expired++;
-      }
+      if (new Reservation(r).expireIfUnclaimed(now)) { r.status = 'Expired'; expired++; }
     });
     return expired;
   }
 
   function transitionChargingSession(session, action, chargerStatus = 'Out of service', now = new Date()) {
-    const timestamp = new Date(now).toISOString();
-    if (action === 'start') {
-      if (session.status !== 'Awaiting connection') throw new Error('Session cannot start from its current status.');
-      if (session.chargerStatus !== 'Available') throw new Error('Charging point is unavailable.');
-      return { ...session, status: 'Charging', chargerStatus: 'Charging', startedAt: timestamp };
-    }
-    if (!['stop', 'interrupt'].includes(action)) throw new Error('Unknown charging action.');
-    if (session.status !== 'Charging') throw new Error('Session cannot end from its current status.');
-    if (action === 'interrupt' && !['Available', 'Out of service'].includes(chargerStatus)) throw new Error('Invalid charging point status.');
-    return action === 'stop'
-      ? (() => {
-        // shortcut: estimate 1.5 kWh per hour until a charger meter supplies measured energy.
-        const hours = Math.max(0, new Date(timestamp) - new Date(session.startedAt || timestamp)) / 3600000;
-        const energyKwh = Math.round(hours * 1.5 * 10) / 10;
-        return { ...session, status: 'Completed', chargerStatus: 'Available', completedAt: timestamp, energy: `${energyKwh.toFixed(1)} kWh`, finalCharge: Math.ceil(energyKwh * (Number(session.ratePerKwh) || 0)) };
-      })()
-      : { ...session, status: 'Interrupted', chargerStatus };
+    const entity = new ChargingSession(session);
+    if (action === 'start') return { ...entity.start(now) };
+    if (action === 'stop') return { ...entity.stop(now) };
+    if (action === 'interrupt') return { ...entity.interrupt(chargerStatus) };
+    throw new Error('Unknown charging action.');
   }
 
   function simulateScenario(hubs, scenario, selectedHub, increase = 30) {
@@ -231,7 +294,7 @@
     return { baselineVehicles, projectedVehicles: vehicles, baselineBookings, projectedBookings, baselineCapacity: Math.round(baselineCapacity), projectedCapacity: Math.round(capacity), baselineUtilization, projectedUtilization, projectedAvailableChargers: chargers, recommendation };
   }
 
-  const api = { demoHubs, demoVehicles, mergeHubs, filterHubs, campusHubs, noticesForUser, operationalNotifications, reservationChargeLabel, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
+  const api = { User, MobilityHub, Vehicle, Reservation, ChargingSession, Incident, demoHubs, demoVehicles, mergeHubs, filterHubs, campusHubs, isCampusPoint, noticesForUser, operationalNotifications, reservationChargeLabel, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
   if (typeof module !== 'undefined') module.exports = api;
   root.MobilityDomain = api;
 })(globalThis);

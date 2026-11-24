@@ -14,6 +14,25 @@ test('hub discovery filters by location and service availability', () => {
   assert.deepEqual(domain.filterHubs(hubs, { query: '', service: 'Vehicle rentals' }).map(h => h.name), ['HCMUT Main Campus', 'VNU Central Library']);
 });
 
+test('domain classes own the behavior shown in the class diagram', () => {
+  const { User, MobilityHub, Vehicle, Reservation, ChargingSession, Incident } = domain;
+  assert.equal(new User({ id: 'u1', profile: {} }).updateProfile({ name: ' Ada ', phone: '123' }).name, 'Ada');
+  assert.equal(new MobilityHub({ name: 'Campus', status: 'Open', service: 'All services active' }).filterServices({ service: 'Parking' }), true);
+  assert.equal(new MobilityHub({ name: 'Campus', status: 'Suspended' }).filterServices({}), false);
+  assert.equal(new Vehicle({ id: 'v1', battery: 80, rangeKm: 50, status: 'Available' }).checkSuitability(40), true);
+  assert.equal(new Vehicle({ id: 'v2', battery: 10, rangeKm: 5, status: 'Available' }).checkSuitability(20), false);
+  const reservation = new Reservation({ status: 'AwaitingPayment' });
+  reservation.confirm();
+  assert.equal(reservation.status, 'Confirmed');
+  reservation.cancel();
+  assert.equal(reservation.status, 'Cancelled');
+  const session = new ChargingSession({ status: 'Awaiting connection', chargerStatus: 'Available' }).start(new Date('2026-11-24T00:00:00Z'));
+  assert.equal(session.status, 'Charging');
+  assert.equal(session.stop(new Date('2026-11-24T01:00:00Z')).status, 'Completed');
+  const resolved = new Incident({ status: 'In progress' }).resolve({ priority: 'High', outcome: 'Repaired' });
+  assert.deepEqual([resolved.status, resolved.priority, resolved.outcome], ['Resolved', 'High', 'Repaired']);
+});
+
 test('users see all-user notices and hub notices for active bookings only', () => {
   assert.equal(typeof domain?.noticesForUser, 'function', 'domain should expose noticesForUser');
   const notices = [
@@ -47,9 +66,10 @@ test('user operational notifications cover subscribed hub and incident changes o
 });
 
 test('address fallback contains only hubs in the National University area', () => {
-  assert.equal(domain.demoHubs.length, 15);
+  assert.equal(domain.demoHubs.length, 16);
   assert.ok(domain.demoHubs.every(hub => domain.campusHubs([hub]).length === 1));
   assert.equal(domain.campusHubs([{ name: 'Off-campus', lat: 10.7721, lon: 106.6597 }]).length, 0);
+  assert.ok(domain.demoHubs.some(hub => hub.name === 'HCMUT Thu Duc Campus Hub'));
 });
 
 test('reservation totals display stored currency units correctly', () => {
@@ -59,9 +79,9 @@ test('reservation totals display stored currency units correctly', () => {
 });
 
 test('default hub catalog adds locations without overwriting saved hubs', () => {
-  assert.equal(new Set(domain.demoHubs.map(h => h.name)).size, 15);
+  assert.equal(new Set(domain.demoHubs.map(h => h.name)).size, 16);
   assert.ok(domain.demoHubs.every(h => h.lat >= 10.863 && h.lat <= 10.887 && h.lon >= 106.775 && h.lon <= 106.814));
-  for (const school of ['HCMUS', 'UIT', 'International University', 'University of Economics and Law', 'USSH', 'Metro National University Station']) assert.ok(domain.demoHubs.some(h => h.name.includes(school)));
+  for (const school of ['HCMUT Thu Duc', 'HCMUS', 'UIT', 'International University', 'University of Economics and Law', 'USSH', 'Metro National University Station']) assert.ok(domain.demoHubs.some(h => h.name.includes(school)));
   const saved = [{ name: 'VNU Central Library', location: 'Edited', lat: 10.8702, lon: 106.8027, vehicles: 99 }, { name: 'Old city hub', lat: 10.7721, lon: 106.6597 }];
   const defaults = [{ name: 'VNU Central Library', location: 'Original', lat: 10.8702, lon: 106.8027 }, { name: 'New campus hub', lat: 10.875, lon: 106.8 }, { name: 'Ben Thanh Station', lat: 10.7715, lon: 106.698 }];
   assert.deepEqual(domain.mergeHubs(saved, defaults).map(hub => hub.name), ['VNU Central Library', 'New campus hub']);

@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const domain = require('../src/shared/domain.js');
 
 test('operator hub edit action opens the form for the selected hub', async () => {
   const { initializeOperatorActions } = await import('../src/client/features/operator-actions.mjs');
@@ -36,11 +37,12 @@ test('new operator hubs require VNU campus coordinates', async () => {
   const state = { hubs: [] };
   let saved = 0, notice = '';
   const feature = initializeOperatorActions({
-    document: { addEventListener() {} }, state, closeModal() {}, message(value) { notice = value; }, notify() {},
+    document: { addEventListener() {} }, state, domain, closeModal() {}, message(value) { notice = value; }, notify() {},
     save() { saved++; }, renderHubSettings() {}
   });
   assert.equal(await feature.confirm({ kind: 'add-hub' }, { name: 'VNU Gate Hub', location: 'VNU campus', lat: '10.8780', lon: '106.8070' }), true);
-  assert.deepEqual(state.hubs[0], { name: 'VNU Gate Hub', location: 'VNU campus', lat: 10.878, lon: 106.807, vehicles: 0, parking: 0, chargers: 0 });
+  assert.ok(state.hubs[0] instanceof domain.MobilityHub);
+  assert.deepEqual({ ...state.hubs[0] }, { name: 'VNU Gate Hub', location: 'VNU campus', lat: 10.878, lon: 106.807, vehicles: 0, parking: 0, chargers: 0 });
   assert.equal(saved, 1);
   await feature.confirm({ kind: 'add-hub' }, { name: 'Outside Hub', location: 'District 10', lat: '10.7721', lon: '106.6597' });
   assert.equal(state.hubs.length, 1);

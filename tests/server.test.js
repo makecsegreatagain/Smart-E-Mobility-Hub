@@ -240,7 +240,7 @@ test('operator inventory and user vehicle reservations stay in sync across accou
   const operator = await signUp('operator@example.test'), user = await signUp('user@example.test');
   const request = (account, method = 'GET', body) => fetch(`${base}/api/state`, { method, headers: { cookie: account.cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const initialUserState = await (await request(user)).json();
-  assert.equal(initialUserState.hubs.length, 15);
+  assert.equal(initialUserState.hubs.length, 16);
   assert.equal(initialUserState.hubSettings['VNU Central Library'].resourceReported, true);
   const hub = { name: 'Campus', lat: 10.8702, lon: 106.8027, vehicles: 4, parking: 3, chargers: 2 };
   await request(operator, 'PUT', { hubs: [hub], hubSettings: { Campus: { resourceReported: true, availableVehicles: 2, occupiedParking: 0, chargerTypes: {} } } });

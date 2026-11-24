@@ -1,5 +1,14 @@
 [
   {
+    "id": "CD01",
+    "name": "Implemented Domain Class Model",
+    "stories": [],
+    "fr": "",
+    "kind": "class",
+    "file": "CD01_Domain_Class_Model",
+    "precondition": "Reflects the six domain classes implemented in src/shared/domain.js."
+  },
+  {
     "id": "SD01",
     "name": "Account Management",
     "stories": [

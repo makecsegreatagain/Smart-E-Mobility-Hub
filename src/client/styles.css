@@ -10,3 +10,4 @@ input[aria-invalid="true"]{border-color:var(--red)!important;box-shadow:0 0 0 2p
 
 .sidebar [data-role][hidden]{display:none!important}
 .page[data-role][hidden]{display:none!important}
+.field[hidden]{display:none!important}

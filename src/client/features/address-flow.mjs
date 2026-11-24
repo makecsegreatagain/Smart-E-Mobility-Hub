@@ -1,5 +1,6 @@
 export function initializeAddressFlows({ document, window, state, addressSearch, domain, esc, freeParking, chargerCount, availableChargingSlots, showPage, filterVehicles, message, initJourneyMap, getJourneyMap, getJourneyOverlays }) {
   let selectedVehicleHub = '', chargingHub = '', chargingStart = '', chargingVehicle = 'Electric motorcycle';
+  let journeyOrigin = null, journeyDestination = null;
   const nearestHubs = (point, predicate) => addressSearch.nearestHubs(point, predicate);
 
   function selectHub(name) {
@@ -42,7 +43,28 @@ export function initializeAddressFlows({ document, window, state, addressSearch,
     if (event.target.matches('#findAddress')) addressSearch.suggestFindAddresses(event.target.value.trim(), labels => {
       document.getElementById('findAddressSuggestions').replaceChildren(...labels.map(label => new Option(label, label)));
     }, unavailable => { document.getElementById('findHubFallback').hidden = !unavailable; });
-    if (event.target.matches('#routeOrigin, #routeDestination')) event.target.removeAttribute('aria-invalid');
+    if (event.target.matches('#routeOrigin')) {
+      addressSearch.suggestFindAddresses(event.target.value.trim(), labels => document.getElementById('routeOriginSuggestions').replaceChildren(...labels.map(label => new Option(label, label))), () => {});
+      journeyOrigin = journeyDestination = null;
+      event.target.removeAttribute('aria-invalid');
+      document.getElementById('routeOriginStatus').textContent = '';
+      document.getElementById('confirmRouteOrigin').textContent = 'Confirm starting point';
+      document.getElementById('routeDestinationGroup').hidden = true;
+      document.getElementById('routeDestination').value = '';
+      document.getElementById('routeDestination').disabled = true;
+      document.getElementById('confirmRouteDestination').disabled = true;
+      document.getElementById('confirmRouteDestination').textContent = 'Confirm destination';
+      document.getElementById('routeDestinationStatus').textContent = '';
+      document.getElementById('routeBtn').disabled = true;
+    }
+    if (event.target.matches('#routeDestination')) {
+      addressSearch.suggestFindAddresses(event.target.value.trim(), labels => document.getElementById('routeDestinationSuggestions').replaceChildren(...labels.map(label => new Option(label, label))), () => {});
+      journeyDestination = null;
+      event.target.removeAttribute('aria-invalid');
+      document.getElementById('routeDestinationStatus').textContent = '';
+      document.getElementById('confirmRouteDestination').textContent = 'Confirm destination';
+      document.getElementById('routeBtn').disabled = true;
+    }
   });
 
   document.addEventListener('click', async event => {
@@ -81,6 +103,48 @@ export function initializeAddressFlows({ document, window, state, addressSearch,
       return;
     }
     if (button.id === 'findHubFallbackBtn') { event.stopImmediatePropagation(); selectCampusHub(document.getElementById('findHubPicker').value); return; }
+    if (button.id === 'confirmRouteOrigin') {
+      event.stopImmediatePropagation();
+      const input = document.getElementById('routeOrigin'), status = document.getElementById('routeOriginStatus');
+      if (journeyOrigin) {
+        journeyOrigin = journeyDestination = null; input.disabled = false; button.textContent = 'Confirm starting point'; status.textContent = '';
+        document.getElementById('routeDestinationGroup').hidden = true; document.getElementById('routeDestination').disabled = true; document.getElementById('routeDestination').value = '';
+        document.getElementById('confirmRouteDestination').disabled = true; document.getElementById('confirmRouteDestination').textContent = 'Confirm destination'; document.getElementById('routeDestinationStatus').textContent = '';
+        document.getElementById('routeBtn').disabled = true; input.focus(); return;
+      }
+      if (!input.value.trim()) { status.textContent = 'Enter an address or choose a suggested campus Hub.'; input.setAttribute('aria-invalid', 'true'); return; }
+      button.disabled = true;
+      try {
+        journeyOrigin = await addressSearch.pointForAddress(input.value.trim());
+        input.disabled = true; input.removeAttribute('aria-invalid'); button.textContent = 'Change starting point';
+        status.textContent = `Confirmed: ${journeyOrigin.label}`;
+        document.getElementById('routeDestinationGroup').hidden = false; document.getElementById('routeDestination').disabled = false; document.getElementById('confirmRouteDestination').disabled = false;
+        document.getElementById('journeyResult').textContent = 'Starting point confirmed. Choose and confirm your destination.';
+        document.getElementById('routeDestination').focus();
+      } catch (error) { status.textContent = error.message; input.setAttribute('aria-invalid', 'true'); }
+      finally { button.disabled = false; }
+      return;
+    }
+    if (button.id === 'confirmRouteDestination') {
+      event.stopImmediatePropagation();
+      const input = document.getElementById('routeDestination'), status = document.getElementById('routeDestinationStatus');
+      if (journeyDestination) {
+        journeyDestination = null; input.disabled = false; button.textContent = 'Confirm destination'; status.textContent = '';
+        document.getElementById('routeBtn').disabled = true; input.focus(); return;
+      }
+      if (!journeyOrigin) { status.textContent = 'Confirm your starting point first.'; return; }
+      if (!input.value.trim()) { status.textContent = 'Enter an address or choose a suggested campus Hub.'; input.setAttribute('aria-invalid', 'true'); return; }
+      button.disabled = true;
+      try {
+        journeyDestination = await addressSearch.pointForAddress(input.value.trim());
+        input.disabled = true; input.removeAttribute('aria-invalid'); button.textContent = 'Change destination';
+        status.textContent = `Confirmed: ${journeyDestination.label}`;
+        document.getElementById('journeyResult').textContent = 'Both locations confirmed. Find your route.';
+        document.getElementById('routeBtn').disabled = false;
+      } catch (error) { status.textContent = error.message; input.setAttribute('aria-invalid', 'true'); }
+      finally { button.disabled = false; }
+      return;
+    }
     if (button.dataset.nearHub || button.dataset.viewHub) { event.stopImmediatePropagation(); selectHub(button.dataset.nearHub || button.dataset.viewHub); return; }
     if (button.dataset.parkingHub) { event.stopImmediatePropagation(); document.querySelector('#parkingForm select[name="hub"]').value = button.dataset.parkingHub; return; }
     if (button.dataset.chargeChoice) {
@@ -92,16 +156,11 @@ export function initializeAddressFlows({ document, window, state, addressSearch,
     if (button.id !== 'routeBtn') return;
     event.stopImmediatePropagation();
     const originInput = document.getElementById('routeOrigin'), destinationInput = document.getElementById('routeDestination'), output = document.getElementById('journeyResult');
-    const originAddress = originInput.value.trim(), destinationAddress = destinationInput.value.trim();
-    originInput.setAttribute('aria-invalid', String(!originAddress)); destinationInput.setAttribute('aria-invalid', String(!destinationAddress));
-    if (!originAddress || !destinationAddress) { output.textContent = 'Enter both addresses to plan this journey.'; return; }
+    if (!journeyOrigin || !journeyDestination) { output.textContent = 'Confirm both locations before finding a route.'; return; }
+    const origin = journeyOrigin, destination = journeyDestination;
     button.disabled = true; button.textContent = 'Finding route…';
-    let input = originInput;
+    const input = destinationInput;
     try {
-      const origin = await addressSearch.geocodeAddress(originAddress);
-      input = destinationInput;
-      const destination = await addressSearch.geocodeAddress(destinationAddress);
-      originInput.removeAttribute('aria-invalid'); destinationInput.removeAttribute('aria-invalid');
       const vehicleType = document.getElementById('journeyVehicleType').value;
       const pickup = nearestHubs(origin, hub => (state.hubSettings[hub.name]?.availableVehicles || 0) > 0 && state.hubSettings[hub.name]?.status !== 'Suspended' && state.hubSettings[hub.name]?.service !== 'Restrict vehicle rentals')[0];
       const arrival = nearestHubs(destination, hub => freeParking(hub.name) > 0 && state.hubSettings[hub.name]?.status !== 'Suspended')[0];

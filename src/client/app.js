@@ -34,7 +34,7 @@ state.chargingSessions ||= [];
 state.chargingSessions.forEach(s => { s.chargerStatus ||= s.status === 'Charging' ? 'Charging' : s.status === 'Interrupted' ? 'Out of service' : 'Available'; });
 state.chargingSchedule ||= [];
 state.lastUpdated ||= new Date().toISOString();
-const addressSearch = createAddressSearch({ getHubs: () => state.hubs, estimateRoute: MobilityDomain.estimateRoute });
+const addressSearch = createAddressSearch({ getHubs: () => state.hubs, estimateRoute: MobilityDomain.estimateRoute, isCampusPoint: MobilityDomain.isCampusPoint });
 state.incidents.forEach(i => { if (!state.alerts.some(a => String(a.id) === `incident-${i.id}`)) state.alerts.unshift({ id: `incident-${i.id}`, title: i.title, detail: i.detail, hub: i.hub, priority: i.priority || 'Medium', status: i.status === 'Resolved' ? 'Resolved' : 'Open', outcome: i.outcome || '' }); });
 let saveQueue = Promise.resolve(), saveRevision = 0, savedRevision = 0;
 function save() { const revision = ++saveRevision; state.lastUpdated = new Date().toISOString(); state.reservations.forEach(r => { r.createdAt ||= state.lastUpdated; }); const snapshot = JSON.stringify(state); try { localStorage.setItem(`emotion-demo-${currentAccount?.id || 'local'}`, snapshot); } catch { message('Could not save demo data in this browser.'); } if (location.protocol !== 'file:') saveQueue = saveQueue.then(() => apiRequest('/api/state', { method: 'PUT', body: snapshot })).then(() => { savedRevision = revision; }).catch(async error => { if (revision === saveRevision) try { const remote = await apiRequest('/api/state'); if (revision !== saveRevision) return; if (remote) { for (const key of Object.keys(state)) if (!(key in remote)) delete state[key]; Object.assign(state, remote); try { localStorage.setItem(`emotion-demo-${currentAccount?.id || 'local'}`, JSON.stringify(state)); } catch {} saveRevision = savedRevision; renderOverview(); renderVehicleAvailability(); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderActiveSession(); renderHubDiscovery(); renderNetwork(); renderStatistics(); } } catch {} message(`Could not save demo data to the local server: ${error.message}`); }); renderFreshness(); if (document.getElementById('networkHubRows')) renderNetwork(); if (document.querySelector('#statistics .stats')) renderStatistics(); }
@@ -214,7 +214,10 @@ document.addEventListener('submit', e => {
   e.preventDefault(); if (!form.reportValidity()) return;
   const data = Object.fromEntries(new FormData(form));
   if (form.id === 'accountForm') {
-    delete data.email; state.profile = data; save(); document.querySelector('.account b').textContent = data.name; message('Profile updated.');
+    delete data.email;
+    try { state.profile = { ...new MobilityDomain.User(state.profile || {}).updateProfile(data) }; }
+    catch (error) { message(error.message); return; }
+    save(); document.querySelector('.account b').textContent = state.profile.name; message('Profile updated.');
   } else {
     state.tariffs = data; save(); message('Prototype tariffs saved with the selected effective date.');
   }

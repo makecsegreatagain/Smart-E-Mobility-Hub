@@ -63,16 +63,19 @@ export function initializeOperatorActions({ document, state, domain, modal, clos
     switch (action.kind) {
       case 'update-alert': {
         const incidentId = action.id.startsWith('incident-') ? action.id.slice(9) : null, record = incidentId ? state.incidents.find(item => String(item.id) === incidentId) : state.alerts.find(item => String(item.id) === action.id);
-        if (record) Object.assign(record, { priority: data.priority, status: data.status, outcome: data.outcome });
+        if (record) {
+          try { Object.assign(record, new domain.Incident(record).resolve(data)); }
+          catch (error) { message(error.message); return true; }
+        }
         const alert = state.alerts.find(item => String(item.id) === action.id);
-        if (alert && incidentId) Object.assign(alert, { priority: data.priority, status: data.status, outcome: data.outcome });
+        if (alert && incidentId) Object.assign(alert, new domain.Incident(alert).resolve(data));
         if (data.status === 'Resolved') { notify(`Incident resolved: ${record?.title || 'Network alert'}. ${data.outcome}`); state.reservations.filter(item => item.hub === record?.hub && item.status === 'Confirmed').forEach(item => { item.incidentUpdate = record.title; notify(`Update for reservation #${item.id} at ${item.hub}: ${record.title} resolved.`); }); }
         message(`Incident updated: ${data.status.toLowerCase()}.`); break;
       }
       case 'transfer': state.transfers.unshift({ id: Date.now(), count: Number(data.count), from: data.from, to: data.to, status: 'Pending' }); renderTransfers(); message('Transfer proposal submitted.'); break;
       case 'notice': state.notices.unshift({ id: Date.now(), title: data.title, target: data.target, message: data.message, status: 'Published', updated: new Date().toLocaleString() }); notify(`Service notice: ${data.title} · ${data.target}.`); message('Service notice published.'); break;
       case 'edit-notice': { const notice = state.notices[action.id]; if (notice) Object.assign(notice, { title: data.title, target: data.target, message: data.message, updated: new Date().toLocaleString() }); notify(`Service notice updated: ${data.title}.`); message('Service notice updated.'); break; }
-      case 'add-hub': { const lat = Number(data.lat), lon = Number(data.lon); if (lat < 10.863 || lat > 10.887 || lon < 106.775 || lon > 106.814) { message('Hub coordinates must be inside the VNU campus area.'); return true; } if (state.hubs.some(item => item.name.toLowerCase() === data.name.trim().toLowerCase())) { message('A hub with that name already exists.'); return true; } state.hubs.push({ name: data.name.trim(), location: data.location.trim(), lat, lon, vehicles: 0, parking: 0, chargers: 0 }); renderHubSettings(); message('Hub added to this demo view.'); break; }
+      case 'add-hub': { const lat = Number(data.lat), lon = Number(data.lon); if (lat < 10.863 || lat > 10.887 || lon < 106.775 || lon > 106.814) { message('Hub coordinates must be inside the VNU campus area.'); return true; } if (state.hubs.some(item => item.name.toLowerCase() === data.name.trim().toLowerCase())) { message('A hub with that name already exists.'); return true; } state.hubs.push(new domain.MobilityHub({ name: data.name.trim(), location: data.location.trim(), lat, lon, vehicles: 0, parking: 0, chargers: 0 })); renderHubSettings(); message('Hub added to this demo view.'); break; }
       case 'edit-hub': { const hub = state.hubs.find(item => item.name === action.name); if (hub) hub.location = data.location.trim(); renderHubSettings(); message('Hub location updated.'); break; }
       case 'interrupt-session': { const session = state.chargingSessions.find(item => item.id === action.id); if (!session) break; try { Object.assign(session, domain.transitionChargingSession(session, 'interrupt', data.chargerStatus)); } catch (error) { message(error.message); return true; } renderChargingSessions(); notify(`${session.id} interrupted; charging point is ${session.chargerStatus.toLowerCase()}.`); message(`Session interrupted · point ${session.chargerStatus.toLowerCase()}.`); break; }
     }

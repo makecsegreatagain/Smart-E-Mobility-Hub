@@ -42,7 +42,7 @@ The demonstrator runs as a browser application. The optional local Node.js serve
 \end{figure}
 
 \subsection{Domain Class Model}
-The prototype stores domain records as plain JavaScript objects. The following conceptual class model documents the responsibilities expected by the design; it does not claim that the current code instantiates these classes.
+The prototype implements the six domain classes in a shared JavaScript module. Their methods own validation and state transitions; their data fields remain JSON-compatible for API and browser storage.
 
 \begin{figure}[htbp]
 \centering
@@ -60,30 +60,30 @@ The prototype stores domain records as plain JavaScript objects. The following c
   \draw (hub.south east) to[bend right=20] (incident.north west);
 \end{tikzpicture}
 }%
-\caption{Conceptual domain class model.}
+\caption{Implemented domain class model.}
 \label{fig:class-model}
 \end{figure}
 
 \footnotesize
 \begin{longtable}{p{4cm}p{4.2cm}p{5.5cm}}
 \toprule
-\textbf{Class method} & \textbf{Responsibility} & \textbf{Prototype mapping}\\
+\textbf{Class method} & \textbf{Responsibility} & \textbf{Implementation mapping}\\
 \midrule
 \endfirsthead
 \toprule\textbf{Class method} & \textbf{Responsibility} & \textbf{Prototype mapping}\\\midrule
 \endhead
-\shortstack[l]{\texttt{User.}\\\texttt{updateProfile()}} & Validate and save editable contact preferences. & \texttt{accountForm} submit handler\\
-\shortstack[l]{\texttt{MobilityHub.}\\\texttt{filterServices()}} & Exclude suspended Hubs and restricted services from discovery. & \texttt{MobilityDomain.filterHubs()}\\
-\shortstack[l]{\texttt{Vehicle.}\\\texttt{checkSuitability()}} & Check battery range and availability before booking. & \texttt{openBooking()} and validation in \texttt{app.js}\\
-\shortstack[l]{\texttt{Reservation.}\\\texttt{confirm()}} & Recheck resource and interval constraints before confirmation. & Reservation and charging branches in the modal handler\\
-\shortstack[l]{\texttt{Reservation.}\\\texttt{cancel()}} & Mark eligible booking cancelled and release its sample capacity. & Cancel handler and status-based capacity calculations\\
-\shortstack[l]{\texttt{Reservation.}\\\texttt{expireIf}\\\texttt{Unclaimed(now)}} & Expire a confirmed vehicle booking after the pickup grace period. & \shortstack[l]{\texttt{MobilityDomain.}\\\texttt{expireReservations()}}\\
-\shortstack[l]{\texttt{ChargingSession.}\\\texttt{start()}} & Confirm connection and begin a sample charging session. & Start-session click handler\\
-\shortstack[l]{\texttt{ChargingSession.}\\\texttt{stop()}} & Complete a sample charging session. & Stop-session and end-charge handlers\\
-\shortstack[l]{\texttt{ChargingSession.}\\\texttt{interrupt()}} & Record an interrupted session. & Interrupt-session click handler\\
-\shortstack[l]{\texttt{Incident.}\\\texttt{resolve(outcome)}} & Save resolution and notify affected users. & Incident update handler\\
+\shortstack[l]{\texttt{User.}\\\texttt{updateProfile()}} & Validate and update editable contact preferences. & Account form submit handler\\
+\shortstack[l]{\texttt{MobilityHub.}\\\texttt{filterServices()}} & Exclude suspended Hubs and restricted services from discovery. & Hub discovery filter\\
+\shortstack[l]{\texttt{Vehicle.}\\\texttt{checkSuitability()}} & Check battery, range, and availability before booking. & Vehicle reservation action\\
+\shortstack[l]{\texttt{Reservation.}\\\texttt{confirm()}} & Confirm a paid reservation. & QR payment confirmation\\
+\shortstack[l]{\texttt{Reservation.}\\\texttt{cancel()}} & Mark an eligible reservation cancelled. & Reservation cancel action\\
+\shortstack[l]{\texttt{Reservation.}\\\texttt{expireIf}\\\texttt{Unclaimed(now)}} & Expire a confirmed vehicle booking after the pickup grace period. & Server expiry handler\\
+\shortstack[l]{\texttt{ChargingSession.}\\\texttt{start()}} & Validate connection and begin a charging session. & Charging-session start action\\
+\shortstack[l]{\texttt{ChargingSession.}\\\texttt{stop()}} & Complete a charging session and calculate its demo charge. & Charging-session stop action\\
+\shortstack[l]{\texttt{ChargingSession.}\\\texttt{interrupt()}} & Record an interrupted session and charger condition. & Charging-session interrupt action\\
+\shortstack[l]{\texttt{Incident.}\\\texttt{resolve(outcome)}} & Validate and save incident classification and outcome. & Operator incident update action\\
 \bottomrule
-\caption{Method responsibilities and their current prototype mappings.}
+\caption{Implemented class method responsibilities and their code mappings.}
 \label{tab:class-methods}
 \end{longtable}
 \normalsize

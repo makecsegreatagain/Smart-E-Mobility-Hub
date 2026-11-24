@@ -3292,3 +3292,110 @@ Recommendations are displayed; no live operational change is applied.
 endlegend
 @enduml
 ```
+
+
+## CD01 - Implemented Domain Class Model
+
+```plantuml
+@startuml CD01_Domain_Class_Model
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam defaultFontColor #152B42
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam ArrowColor #234E70
+skinparam ArrowThickness 2
+skinparam LineThickness 2
+skinparam TitleFontSize 21
+skinparam TitleFontColor #123B5D
+skinparam class {
+ BackgroundColor #EAF3FC
+ BorderColor #234E70
+ BorderThickness 2
+ FontColor #152B42
+ AttributeFontColor #35566F
+ MethodFontColor #123B5D
+}
+skinparam note {
+ BackgroundColor #FFF4CC
+ BorderColor #B88619
+ FontColor #152B42
+}
+hide circle
+hide empty members
+title CD01 | Implemented Domain Class Model
+caption Six JavaScript domain classes | src/shared/domain.js
+
+class User {
+  name: string
+  phone: string
+  preference: string
+  +updateProfile(profile): User
+}
+
+class MobilityHub {
+  name: string
+  location: string
+  status: string
+  service: string
+  +filterServices(criteria): boolean
+}
+
+class Vehicle {
+  id: string
+  hub: string
+  type: string
+  battery: number
+  rangeKm: number
+  status: string
+  +checkSuitability(requiredRangeKm): boolean
+}
+
+class Reservation {
+  id: string
+  hub: string
+  vehicleId: string
+  status: string
+  pickupAt: datetime
+  hours: number
+  +confirm(): Reservation
+  +cancel(): Reservation
+  +expireIfUnclaimed(now): boolean
+}
+
+class ChargingSession {
+  id: string
+  charger: string
+  connector: string
+  status: string
+  chargerStatus: string
+  startedAt: datetime
+  +start(now): ChargingSession
+  +stop(now): ChargingSession
+  +interrupt(chargerStatus): ChargingSession
+}
+
+class Incident {
+  id: string
+  hub: string
+  title: string
+  priority: string
+  status: string
+  outcome: string
+  +resolve(details): Incident
+}
+
+User "1" -- "0..*" Reservation : creates
+Reservation "0..*" --> "1" Vehicle : reserves
+MobilityHub "1" o-- "0..*" Vehicle : operates
+MobilityHub "1" -- "0..*" ChargingSession : hosts
+MobilityHub "1" -- "0..*" Incident : tracks
+
+note bottom
+  Domain instances wrap plain JSON records at action boundaries.
+  Only data fields are persisted; methods remain in the JavaScript classes.
+end note
+@enduml
+```

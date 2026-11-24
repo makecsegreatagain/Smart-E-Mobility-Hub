@@ -32,7 +32,7 @@ test('Mobility hubs page shows only the VNU campus hub catalog on its OpenStreet
   const renderers = readFileSync(new URL('../src/client/features/renderers.mjs', `file://${__dirname}/`), 'utf8');
   const userActions = readFileSync(new URL('../src/client/features/user-actions.mjs', `file://${__dirname}/`), 'utf8');
   assert.match(html, /id="hubMap"/);
-  assert.match(html, /15 demo hubs/);
+  assert.match(html, /16 demo hubs/);
   assert.match(html, /Hubs on the VNU-HCM campus/);
   assert.doesNotMatch(html, /Hubs around Ho Chi Minh City|HCMUT Main Campus/);
   assert.match(app, /tile\.openstreetmap\.de/);
@@ -184,6 +184,12 @@ test('address errors are announced beside the affected journey inputs', () => {
   const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
   assert.match(html, /id="journeyResult"[^>]*aria-live="polite"/);
   assert.match(css, /\[aria-invalid="true"\]/);
+  assert.match(html, /id="routeOriginSuggestions"/);
+  assert.match(html, /id="confirmRouteOrigin"/);
+  assert.match(html, /id="routeDestinationGroup" hidden/);
+  assert.match(html, /id="confirmRouteDestination"/);
+  assert.match(html, /id="routeBtn" disabled/);
+  assert.match(css, /\.field\[hidden\]\{display:none!important\}/);
 });
 
 test('failed server saves restore the authoritative snapshot before notifying the user', () => {
