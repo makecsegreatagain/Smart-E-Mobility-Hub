@@ -230,3 +230,17 @@ archive/
 *.log
 *.out
 report/main.pdf
+
+# Node.js workspaces and local SQLite data
+node_modules/
+coverage/
+*.tsbuildinfo
+database/prisma/*.db
+database/prisma/*.db-*
+
+# macOS
+.DS_Store
+
+# Environment configuration
+.env.*
+!.env.example

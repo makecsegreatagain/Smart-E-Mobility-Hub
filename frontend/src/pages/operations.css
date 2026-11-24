@@ -1,0 +1,66 @@
+.operations-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.operations-card > .support-content {
+  margin-top: 1rem;
+}
+
+.operations-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  white-space: pre-wrap;
+}
+
+.operations-list-flush {
+  margin-top: 0;
+}
+
+.operations-filter {
+  margin-bottom: 1rem;
+}
+
+.operations-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.operations-grid > * {
+  min-width: 0;
+}
+
+.operations-map {
+  margin-top: 1rem;
+}
+
+.operations-map .mobility-map {
+  min-height: 13rem;
+  height: 19rem;
+}
+
+.operations-chart {
+  min-width: 0;
+  margin-bottom: 1rem;
+}
+
+.operations-chart .recharts-wrapper {
+  min-width: 0;
+}
+
+.operations-table .table-scroll {
+  margin-top: 0.8rem;
+}
+
+.operations-session {
+  margin-top: 1rem;
+}
+
+@media (max-width: 700px) {
+  .operations-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

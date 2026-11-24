@@ -1,0 +1,51 @@
+.operator-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.operator-actions .button, .operator-actions .text-link { justify-self: start; }
+.operator-asof { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; margin: 0 0 1rem; color: var(--color-muted); font-size: .875rem; }
+.operator-metric { min-width: 0; }
+.operator-metric .operator-metric-detail { font-size: .76rem; font-weight: 500; line-height: 1.45; margin-top: .25rem; color: var(--color-muted); }
+.operator-section { display: grid; gap: .9rem; min-width: 0; }
+.operator-section > p { color: var(--color-muted); }
+.operator-two-column { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.operator-two-column > * { min-width: 0; }
+.operator-panel { min-width: 0; }
+.operator-panel > h2, .operator-panel > h3 { margin-bottom: .7rem; }
+.operator-panel h2 + p, .operator-panel .operator-asof { margin-bottom: .75rem; }
+.operator-empty-gap { margin-top: .75rem; }
+.operator-filters { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.operator-filters > label { display: grid; gap: .3rem; flex: 1 1 11rem; min-width: 0; font-size: .875rem; font-weight: 650; }
+.operator-filters select, .operator-filters input, .operator-form textarea {
+  width: 100%; min-height: 44px; padding: .55rem .7rem; border: 1px solid #cddbd2; border-radius: .65rem; background: white; color: var(--color-ink);
+}
+.operator-form { min-width: 0; }
+.operator-form textarea { resize: vertical; }
+.operator-form fieldset { display: grid; gap: .8rem; min-width: 0; }
+.operator-form .rental-actions { row-gap: .5rem; }
+.operator-note { color: var(--color-muted); font-size: .875rem; line-height: 1.5; }
+.operator-totals, .operator-compact-list { display: grid; gap: .65rem; }
+.operator-compact-list > li { padding: .65rem .75rem; border: 1px solid var(--color-line); border-radius: .65rem; background: #f7faf7; overflow-wrap: anywhere; }
+.operator-compact-list p { color: var(--color-muted); font-size: .84rem; }
+.operator-compact-list a { margin-top: .3rem; }
+.operator-affected { margin-top: 1rem; border-top: 1px solid var(--color-line); padding-top: 1rem; display: grid; gap: .65rem; }
+.operator-alerts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: .7rem; }
+.operator-alerts li { padding: .85rem; border: 1px solid var(--color-line); border-radius: .8rem; background: #fff; min-width: 0; overflow-wrap: anywhere; }
+.operator-alerts p { margin: .3rem 0 .45rem; color: var(--color-muted); font-size: .9rem; }
+.operator-hub-cards { margin-bottom: 1rem; }
+.operator-hub-cards .hub-card h2 { font-size: 1.125rem; font-weight: 700; line-height: 1.35; letter-spacing: -.02em; }
+.operator-hub-cards .hub-card p { min-height: 0; }
+.operator-map .mobility-map { min-height: 14rem; }
+.operator-chart-summary { display: grid; gap: .15rem; color: var(--color-muted); font-size: .875rem; }
+.operator-date-field small { color: var(--color-muted); font-weight: 400; }
+.operator-table .status-pill { white-space: normal; }
+.operator-table td, .operator-table th { overflow-wrap: anywhere; }
+.operator-table th a { white-space: normal; }
+.operator-table-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; }
+.operator-resource-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+.operator-resource-grid .rental-panel { display: grid; gap: .45rem; min-width: 0; }
+.operator-resource-grid a { justify-self: start; }
+@media (max-width: 760px) {
+  .operator-two-column { grid-template-columns: 1fr; }
+}
+@media (max-width: 470px) {
+  .operator-actions .button { min-height: 42px; }
+  .operator-metric .operator-metric-detail { font-size: .72rem; }
+}

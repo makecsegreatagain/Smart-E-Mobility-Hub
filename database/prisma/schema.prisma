@@ -1,0 +1,581 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  OPERATOR
+}
+
+enum HubKind {
+  UNIVERSITY
+  METRO
+}
+
+enum ServiceStatus {
+  AVAILABLE
+  RESTRICTED
+  SUSPENDED
+}
+
+enum HubService {
+  RENTAL
+  PARKING
+  CHARGING
+}
+
+enum TariffService {
+  PARKING
+  CHARGING
+  RENTAL
+}
+
+enum VehicleType {
+  ELECTRIC_BICYCLE
+  ELECTRIC_MOTORCYCLE
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  RESERVED
+  IN_USE
+  UNAVAILABLE
+}
+
+enum ParkingBayStatus {
+  AVAILABLE
+  OCCUPIED
+  UNAVAILABLE
+}
+
+enum ChargerStatus {
+  AVAILABLE
+  IN_USE
+  UNAVAILABLE
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+  ACTIVE
+  COMPLETED
+}
+
+enum FacilityKind {
+  PARKING
+  CHARGING
+}
+
+enum FacilityReservationStatus {
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum NotificationTopic {
+  BOOKING
+  PARKING
+  CHARGING
+  PAYMENT
+  INCIDENT
+}
+
+enum IncidentResourceKind {
+  VEHICLE
+  HUB
+  PARKING_BAY
+  CHARGER
+  BOOKING
+  RESERVATION
+}
+
+enum IncidentStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum IncidentCategory {
+  EQUIPMENT
+  AVAILABILITY
+  SERVICE
+  OTHER
+}
+
+enum TransferStatus {
+  PROPOSED
+  APPROVED
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum ChargingSessionStatus {
+  CHARGING
+  COMPLETED
+  INTERRUPTED
+}
+
+enum ServiceNoticeScope {
+  ALL_USERS
+  USER
+  HUB
+}
+
+enum ServiceNoticeStatus {
+  DRAFT
+  PUBLISHED
+  WITHDRAWN
+}
+
+model User {
+  id                   String                  @id @default(cuid())
+  email                String                  @unique
+  displayName          String
+  role                 Role                    @default(USER)
+  passwordHash         String?
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+  sessions             Session[]
+  bookings             Booking[]
+  facilityReservations FacilityReservation[]
+  paymentCharges       PaymentCharge[]
+  notifications        Notification[]
+  reportedIncidents    Incident[]              @relation("IncidentReporter")
+  incidentUpdates      IncidentUpdate[]        @relation("IncidentOperator")
+  hubServiceChanges    HubServiceChange[]
+  createdTariffs       TariffVersion[]
+  transferDecisions    TransferStatusHistory[]
+  authoredNotices      ServiceNotice[]         @relation("NoticeAuthor")
+  targetedNotices      ServiceNotice[]         @relation("NoticeTargetUser")
+  noticeChanges        ServiceNoticeHistory[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Hub {
+  id                   String                @id @default(cuid())
+  slug                 String                @unique
+  name                 String
+  address              String
+  latitude             Float
+  longitude            Float
+  kind                 HubKind
+  rentalStatus         ServiceStatus         @default(AVAILABLE)
+  parkingStatus        ServiceStatus         @default(AVAILABLE)
+  chargingStatus       ServiceStatus         @default(AVAILABLE)
+  managementVersion    Int                   @default(1)
+  chargingMaxWatts     Int                   @default(2000)
+  chargingPlanVersion  Int                   @default(1)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  vehicles             Vehicle[]
+  parkingBays          ParkingBay[]
+  chargers             Charger[]
+  pickupBookings       Booking[]             @relation("BookingPickupHub")
+  returnBookings       Booking[]             @relation("BookingReturnHub")
+  facilityReservations FacilityReservation[]
+  incidents            Incident[]
+  serviceChanges       HubServiceChange[]
+  outgoingTransfers    VehicleTransfer[]     @relation("TransferSource")
+  incomingTransfers    VehicleTransfer[]     @relation("TransferDestination")
+  targetedNotices      ServiceNotice[]
+}
+
+model Vehicle {
+  id           String            @id @default(cuid())
+  hubId        String
+  hub          Hub               @relation(fields: [hubId], references: [id], onDelete: Restrict)
+  parkingBayId String?           @unique
+  parkingBay   ParkingBay?       @relation(fields: [parkingBayId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  code         String            @unique
+  type         VehicleType
+  batteryLevel Int
+  status       VehicleStatus     @default(AVAILABLE)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  bookings     Booking[]
+  incidents    Incident[]
+  transfers    VehicleTransfer[]
+
+  @@index([hubId, status])
+}
+
+model ParkingBay {
+  id                   String                @id @default(cuid())
+  hubId                String
+  hub                  Hub                   @relation(fields: [hubId], references: [id], onDelete: Restrict)
+  code                 String
+  status               ParkingBayStatus      @default(AVAILABLE)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  chargers             Charger[]
+  vehicle              Vehicle?
+  returnBookings       Booking[]
+  facilityReservations FacilityReservation[]
+  incidents            Incident[]
+  incomingTransfers    VehicleTransfer[]
+
+  @@unique([hubId, id])
+  @@unique([hubId, code])
+}
+
+model Charger {
+  id                   String                @id @default(cuid())
+  hubId                String
+  hub                  Hub                   @relation(fields: [hubId], references: [id], onDelete: Restrict)
+  parkingBayId         String
+  parkingBay           ParkingBay            @relation(fields: [hubId, parkingBayId], references: [hubId, id], onDelete: Restrict)
+  code                 String
+  vehicleType          VehicleType
+  status               ChargerStatus         @default(AVAILABLE)
+  maxPowerWatts        Int                   @default(1500)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  facilityReservations FacilityReservation[]
+  incidents            Incident[]
+
+  @@unique([hubId, code])
+  @@unique([hubId, parkingBayId, id])
+  @@index([hubId, parkingBayId])
+}
+
+model Booking {
+  id                 String        @id @default(cuid())
+  userId             String
+  user               User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  vehicleId          String
+  vehicle            Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  pickupHubId        String
+  pickupHub          Hub           @relation("BookingPickupHub", fields: [pickupHubId], references: [id], onDelete: Restrict)
+  returnHubId        String
+  returnHub          Hub           @relation("BookingReturnHub", fields: [returnHubId], references: [id], onDelete: Restrict)
+  returnBayId        String
+  returnBay          ParkingBay    @relation(fields: [returnHubId, returnBayId], references: [hubId, id], onDelete: Restrict)
+  startsAt           DateTime
+  endsAt             DateTime
+  pickupExpiresAt    DateTime
+  status             BookingStatus @default(CONFIRMED)
+  idempotencyKey     String
+  requestFingerprint String
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  rental             Rental?
+  acceptedTariffVersionId String?
+  acceptedTariffVersion TariffVersion? @relation(fields: [acceptedTariffVersionId], references: [id], onDelete: Restrict)
+  incidents          Incident[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, startsAt])
+  @@index([vehicleId, status, startsAt])
+  @@index([returnBayId, status, pickupExpiresAt])
+  @@index([acceptedTariffVersionId])
+}
+
+model Rental {
+  id            String         @id @default(cuid())
+  bookingId     String         @unique
+  booking       Booking        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  startedAt     DateTime
+  returnedAt    DateTime?
+  paymentCharge PaymentCharge?
+}
+
+model FacilityReservation {
+  id                  String                    @id @default(cuid())
+  userId              String
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  kind                FacilityKind
+  vehicleType         VehicleType
+  status              FacilityReservationStatus @default(CONFIRMED)
+  hubId               String
+  hub                 Hub                       @relation(fields: [hubId], references: [id], onDelete: Restrict)
+  parkingBayId        String
+  parkingBay          ParkingBay                @relation(fields: [hubId, parkingBayId], references: [hubId, id], onDelete: Restrict)
+  chargerId           String?
+  charger             Charger?                  @relation(fields: [hubId, parkingBayId, chargerId], references: [hubId, parkingBayId, id], onDelete: Restrict)
+  startsAt            DateTime
+  endsAt              DateTime
+  arrivalExpiresAt    DateTime?
+  checkedInAt         DateTime?
+  checkedOutAt        DateTime?
+  idempotencyKey      String
+  requestFingerprint  String
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  paymentCharge       PaymentCharge?
+  incidents           Incident[]
+  chargingAllocations ChargingAllocation[]
+  chargingSession     ChargingSession?
+
+  @@unique([userId, kind, idempotencyKey])
+  @@index([userId, kind, createdAt])
+  @@index([parkingBayId, status, startsAt, endsAt])
+  @@index([chargerId, status, startsAt, endsAt])
+}
+
+model PaymentCharge {
+  id                    String               @id @default(cuid())
+  userId                String
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  facilityReservationId String?              @unique
+  facilityReservation   FacilityReservation? @relation(fields: [facilityReservationId], references: [id], onDelete: Restrict)
+  rentalId              String?              @unique
+  rental                Rental?              @relation(fields: [rentalId], references: [id], onDelete: Restrict)
+  amountVnd             Int
+  tariffCode            String
+  tariffVersionId       String?
+  tariffVersion         TariffVersion?       @relation(fields: [tariffVersionId], references: [id], onDelete: Restrict)
+  createdAt             DateTime             @default(now())
+  transactions          PaymentTransaction[]
+
+  @@index([userId])
+  @@index([tariffVersionId])
+}
+
+model PaymentTransaction {
+  id             String        @id @default(cuid())
+  chargeId       String
+  charge         PaymentCharge @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  status         PaymentStatus @default(PENDING)
+  idempotencyKey String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  resolvedAt     DateTime?
+
+  @@unique([chargeId, idempotencyKey])
+  @@index([chargeId, createdAt])
+}
+
+model Notification {
+  id          String            @id @default(cuid())
+  userId      String
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic       NotificationTopic
+  eventKey    String
+  referenceId String
+  title       String
+  summary     String
+  body        String
+  href        String
+  createdAt   DateTime          @default(now())
+
+  @@unique([userId, eventKey])
+  @@index([userId, createdAt])
+  @@index([userId, topic, createdAt])
+}
+
+model Incident {
+  id                 String               @id @default(cuid())
+  reporterId         String
+  reporter           User                 @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  resourceKind       IncidentResourceKind
+  vehicleId          String?
+  vehicle            Vehicle?             @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  hubId              String?
+  hub                Hub?                 @relation(fields: [hubId], references: [id], onDelete: Restrict)
+  parkingBayId       String?
+  parkingBay         ParkingBay?          @relation(fields: [parkingBayId], references: [id], onDelete: Restrict)
+  chargerId          String?
+  charger            Charger?             @relation(fields: [chargerId], references: [id], onDelete: Restrict)
+  bookingId          String?
+  booking            Booking?             @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  reservationId      String?
+  reservation        FacilityReservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  description        String
+  status             IncidentStatus       @default(OPEN)
+  category           IncidentCategory?
+  resolution         String?
+  version            Int                  @default(1)
+  idempotencyKey     String
+  requestFingerprint String
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  updates            IncidentUpdate[]
+
+  @@unique([reporterId, idempotencyKey])
+  @@index([reporterId, createdAt])
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([resourceKind, createdAt])
+  @@index([category, createdAt])
+}
+
+model IncidentUpdate {
+  id                 String            @id @default(cuid())
+  incidentId         String
+  incident           Incident          @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  operatorId         String?
+  operator           User?             @relation("IncidentOperator", fields: [operatorId], references: [id], onDelete: Restrict)
+  status             IncidentStatus
+  version            Int
+  category           IncidentCategory?
+  note               String?
+  resolution         String?
+  idempotencyKey     String?
+  requestFingerprint String?
+  createdAt          DateTime          @default(now())
+
+  @@unique([incidentId, operatorId, idempotencyKey])
+  @@unique([incidentId, version])
+}
+
+model HubServiceChange {
+  id         String        @id @default(cuid())
+  hubId      String
+  hub        Hub           @relation(fields: [hubId], references: [id], onDelete: Restrict)
+  operatorId String
+  operator   User          @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  service    HubService
+  fromStatus ServiceStatus
+  toStatus   ServiceStatus
+  reason     String?
+  createdAt  DateTime      @default(now())
+
+  @@index([hubId, service, createdAt])
+}
+
+model TariffVersion {
+  id          String          @id @default(cuid())
+  service     TariffService
+  version     Int
+  amountVnd   Int
+  effectiveAt DateTime
+  createdAt   DateTime        @default(now())
+  createdById String?
+  createdBy   User?           @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  charges     PaymentCharge[]
+  rentalBookings Booking[]
+
+  @@unique([service, version])
+  @@unique([service, effectiveAt])
+}
+
+model VehicleTransfer {
+  id               String                  @id @default(cuid())
+  vehicleId        String
+  vehicle          Vehicle                 @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  sourceHubId      String
+  sourceHub        Hub                     @relation("TransferSource", fields: [sourceHubId], references: [id], onDelete: Restrict)
+  destinationHubId String
+  destinationHub   Hub                     @relation("TransferDestination", fields: [destinationHubId], references: [id], onDelete: Restrict)
+  destinationBayId String?
+  destinationBay   ParkingBay?             @relation(fields: [destinationHubId, destinationBayId], references: [hubId, id], onDelete: Restrict)
+  status           TransferStatus          @default(PROPOSED)
+  reason           String
+  priority         Int
+  distanceKm       Float
+  version          Int                     @default(1)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  history          TransferStatusHistory[]
+
+  @@index([status, createdAt])
+  @@index([vehicleId, status])
+  @@index([destinationBayId, status])
+}
+
+model TransferStatusHistory {
+  id         String          @id @default(cuid())
+  transferId String
+  transfer   VehicleTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  operatorId String
+  operator   User            @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  status     TransferStatus
+  version    Int
+  note       String?
+  createdAt  DateTime        @default(now())
+
+  @@unique([transferId, version])
+}
+
+model ChargingAllocation {
+  id            String              @id @default(cuid())
+  reservationId String
+  reservation   FacilityReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  startsAt      DateTime
+  endsAt        DateTime
+  powerWatts    Int
+  createdAt     DateTime            @default(now())
+
+  @@index([reservationId, startsAt, endsAt])
+}
+
+model ChargingSession {
+  id            String                @id @default(cuid())
+  reservationId String                @unique
+  reservation   FacilityReservation   @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  status        ChargingSessionStatus @default(CHARGING)
+  startedAt     DateTime
+  endedAt       DateTime?
+  releasedAt    DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([status, startedAt])
+}
+
+model ServiceNotice {
+  id                 String                 @id @default(cuid())
+  authorId           String
+  author             User                   @relation("NoticeAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  title              String
+  content            String
+  scope              ServiceNoticeScope
+  status             ServiceNoticeStatus    @default(DRAFT)
+  targetUserId       String?
+  targetUser         User?                  @relation("NoticeTargetUser", fields: [targetUserId], references: [id], onDelete: Restrict)
+  targetHubId        String?
+  targetHub          Hub?                   @relation(fields: [targetHubId], references: [id], onDelete: Restrict)
+  idempotencyKey     String
+  requestFingerprint String
+  version            Int                    @default(1)
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  history            ServiceNoticeHistory[]
+
+  @@unique([authorId, idempotencyKey])
+  @@index([status, updatedAt])
+}
+
+model ServiceNoticeHistory {
+  id           String              @id @default(cuid())
+  noticeId     String
+  notice       ServiceNotice       @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  operatorId   String
+  operator     User                @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  title        String
+  content      String
+  scope        ServiceNoticeScope
+  status       ServiceNoticeStatus
+  targetUserId String?
+  targetHubId  String?
+  version      Int
+  createdAt    DateTime            @default(now())
+
+  @@unique([noticeId, version])
+}

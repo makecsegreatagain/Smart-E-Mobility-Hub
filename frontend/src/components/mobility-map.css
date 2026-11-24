@@ -1,0 +1,36 @@
+.mobility-map-figure { margin: 0; min-width: 0; }
+.mobility-map {
+  height: clamp(280px, 41vw, 470px);
+  isolation: isolate;
+  z-index: 0;
+  border: 1px solid #cbded2;
+  border-radius: 1rem;
+  background-color: #e3ede6;
+  background-image: linear-gradient(#a9c7b350 1px, transparent 1px), linear-gradient(90deg, #a9c7b350 1px, transparent 1px);
+  background-size: 34px 34px;
+}
+.mobility-pin, .mobility-location-pin {
+  display: grid;
+  place-items: center;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #126247;
+  box-shadow: 0 0 0 2px #126247, 0 2px 8px #153d3066;
+}
+.mobility-location-pin { background: #254f88; box-shadow: 0 0 0 2px #254f88, 0 2px 8px #153d3055; }
+.mobility-pin-selected { background: #ad4a17; box-shadow: 0 0 0 3px #ad4a17, 0 2px 8px #153d3066; }
+.mobility-pin::after, .mobility-location-pin::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: white; }
+.mobility-map .leaflet-tooltip { color: #15342a; font-size: 13px; font-weight: 600; }
+.mobility-map .leaflet-control-attribution { font-size: 11px; }
+.mobility-map-legend, .mobility-map-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin-top: .65rem;
+  color: #465f51;
+  font-size: .875rem;
+}
+.mobility-map-legend span { display: inline-flex; align-items: center; gap: .4rem; }
+.mobility-map-legend i { width: 1.5rem; border-top: 3px dashed #254f88; }
+.mobility-map-legend .mobility-key-ride { border-color: #107451; border-width: 4px; }
