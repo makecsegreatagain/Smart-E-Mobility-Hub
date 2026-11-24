@@ -23,8 +23,6 @@ if (currentAccount) try { backendState = await apiRequest('/api/state'); } catch
 let state;
 try { state = { ...seed, ...(backendState || JSON.parse(localStorage.getItem(`emotion-demo-${currentAccount?.id || 'local'}`) || '{}')) }; } catch { state = seed; }
 
-// shortcut: legacy sample bookings get a session date; persist real event timestamps when real history is connected.
-state.reservations.forEach(r => { r.createdAt ||= new Date().toISOString(); });
 state.role = currentAccount?.role || 'User'; state.notices ||= []; state.notifications ||= []; state.noticeReads ||= {}; state.alerts ||= []; state.hubSettings ||= {};
 state.notifications.forEach((n, index) => { n.id ||= `saved-${index}`; n.title ||= n.text?.slice(0, 80) || 'Service update'; n.body ||= n.text || n.title; });
 
@@ -36,12 +34,52 @@ state.chargingSchedule ||= [];
 state.lastUpdated ||= new Date().toISOString();
 const addressSearch = createAddressSearch({ getHubs: () => state.hubs, estimateRoute: MobilityDomain.estimateRoute, isCampusPoint: MobilityDomain.isCampusPoint });
 state.incidents.forEach(i => { if (!state.alerts.some(a => String(a.id) === `incident-${i.id}`)) state.alerts.unshift({ id: `incident-${i.id}`, title: i.title, detail: i.detail, hub: i.hub, priority: i.priority || 'Medium', status: i.status === 'Resolved' ? 'Resolved' : 'Open', outcome: i.outcome || '' }); });
-let saveQueue = Promise.resolve(), saveRevision = 0, savedRevision = 0;
-function save() { const revision = ++saveRevision; state.lastUpdated = new Date().toISOString(); state.reservations.forEach(r => { r.createdAt ||= state.lastUpdated; }); const snapshot = JSON.stringify(state); try { localStorage.setItem(`emotion-demo-${currentAccount?.id || 'local'}`, snapshot); } catch { message('Could not save demo data in this browser.'); } if (location.protocol !== 'file:') saveQueue = saveQueue.then(() => apiRequest('/api/state', { method: 'PUT', body: snapshot })).then(() => { savedRevision = revision; }).catch(async error => { if (revision === saveRevision) try { const remote = await apiRequest('/api/state'); if (revision !== saveRevision) return; if (remote) { for (const key of Object.keys(state)) if (!(key in remote)) delete state[key]; Object.assign(state, remote); try { localStorage.setItem(`emotion-demo-${currentAccount?.id || 'local'}`, JSON.stringify(state)); } catch {} saveRevision = savedRevision; renderOverview(); renderVehicleAvailability(); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderActiveSession(); renderHubDiscovery(); renderNetwork(); renderStatistics(); } } catch {} message(`Could not save demo data to the local server: ${error.message}`); }); renderFreshness(); if (document.getElementById('networkHubRows')) renderNetwork(); if (document.querySelector('#statistics .stats')) renderStatistics(); }
+let saveQueue = Promise.resolve(), saveRevision = 0, savedRevision = 0, syncing = false;
+const sharedUpdates = currentAccount && typeof BroadcastChannel === 'function' ? new BroadcastChannel('mobility-state-updated') : null;
+function save(...fields) {
+  const revision = ++saveRevision;
+  state.lastUpdated = new Date().toISOString();
+  const storageKey = `emotion-demo-${currentAccount?.id || 'local'}`, snapshot = JSON.stringify(state);
+  const operatorChanges = state.role === 'Operator' ? structuredClone(Object.fromEntries(fields.map(key => [key, state[key]]))) : null;
+  try { localStorage.setItem(storageKey, snapshot); } catch { message('Could not save demo data in this browser.'); }
+  if (location.protocol !== 'file:') saveQueue = saveQueue
+    .then(() => apiRequest('/api/state', {
+      method: 'PUT',
+      body: operatorChanges ? JSON.stringify({ ...operatorChanges, sharedRevision: state.sharedRevision ?? 0 }) : snapshot
+    }))
+    .then(result => {
+      if (operatorChanges && fields.some(key => !['profile', 'notifications', 'noticeReads'].includes(key))) state.sharedRevision = result.sharedRevision;
+      savedRevision = revision;
+      sharedUpdates?.postMessage('saved');
+      return true;
+    })
+    .catch(async error => {
+      if (revision === saveRevision) try {
+        const remote = await apiRequest('/api/state');
+        if (remote && revision === saveRevision) {
+          for (const key of Object.keys(state)) if (!(key in remote)) delete state[key];
+          Object.assign(state, remote);
+          try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch {}
+          savedRevision = revision;
+          renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderActiveSession(); renderHubDiscovery(); renderNetwork(); renderStatistics(); renderFreshness(); renderRole();
+        }
+      } catch {}
+      message(`Could not save demo data to the local server: ${error.message}`);
+      return false;
+    });
+  renderFreshness();
+  if (document.getElementById('networkHubRows')) renderNetwork();
+  if (document.querySelector('#statistics .stats')) renderStatistics();
+  return location.protocol === 'file:' ? Promise.resolve(true) : saveQueue;
+}
 async function syncSharedState() {
-  if (!currentAccount || savedRevision !== saveRevision) return false;
-  const remote = await apiRequest('/api/state'); if (!remote) return false;
-  const fields = ['hubs', 'hubSettings', 'transfers', 'chargingSessions', 'chargingSchedule', 'tariffs', 'notices', 'alerts', 'incidents', 'reservations', 'notifications', 'noticeReads', 'profile', 'lastUpdated'];
+  const revision = saveRevision;
+  if (!currentAccount || syncing || savedRevision !== revision) return false;
+  syncing = true;
+  let remote;
+  try { remote = await apiRequest('/api/state'); } finally { syncing = false; }
+  if (!remote || revision !== saveRevision || savedRevision !== revision) return false;
+  const fields = ['sharedRevision', 'hubs', 'hubSettings', 'vehicleLocations', 'transfers', 'chargingSessions', 'chargingSchedule', 'tariffs', 'notices', 'alerts', 'incidents', 'reservations', 'notifications', 'noticeReads', 'profile', 'lastUpdated'];
   const changed = fields.filter(key => key in remote && JSON.stringify(state[key]) !== JSON.stringify(remote[key]));
   const updates = MobilityDomain.operationalNotifications({ role: state.role, previousHubSettings: state.hubSettings, hubSettings: remote.hubSettings || state.hubSettings, previousIncidents: state.incidents, incidents: remote.incidents || state.incidents, reservations: remote.reservations || state.reservations, when: remote.lastUpdated || new Date().toISOString() });
   if (!changed.length && !updates.length) return true;
@@ -50,7 +88,7 @@ async function syncSharedState() {
   for (const update of updates) if (!state.notifications.some(item => item.id === update.id)) { state.notifications.unshift(update); addedNotifications = true; }
   if (addedNotifications && !changed.includes('notifications')) changed.push('notifications');
   const has = (...keys) => keys.some(key => changed.includes(key));
-  if (has('hubs', 'hubSettings')) { renderHubSettings(); renderNetwork(); renderParkingAvailability(); renderStatistics(); renderTransfers(); }
+  if (has('hubs', 'hubSettings', 'vehicleLocations')) { renderHubSettings(); renderNetwork(); renderParkingAvailability(); renderStatistics(); renderTransfers(); renderVehicleAvailability(); }
   if (has('transfers')) renderTransfers();
   if (has('chargingSessions')) { renderChargingSessions(); renderActiveSession(); }
   if (has('chargingSchedule')) renderChargingSchedule();
@@ -63,10 +101,19 @@ async function syncSharedState() {
   if (addedNotifications) save();
   return true;
 }
+function refreshVisibleState() {
+  if (document.visibilityState === 'visible') syncSharedState().catch(() => {});
+}
 function renderFreshness() { const time = new Date(state.lastUpdated), stale = Date.now() - time > 5 * 60_000, label = `${stale ? 'Stale demo snapshot' : 'Demo snapshot updated'} · ${time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; document.querySelectorAll('#snapshotTime, #networkFreshness').forEach(el => { el.textContent = label; el.classList.toggle('warn', stale); }); }
 function message(text) { toast.textContent = text; toast.classList.add('show'); clearTimeout(timer); timer = setTimeout(() => toast.classList.remove('show'), 2600); }
 function currentTariff(key, fallback) { return state.tariffs?.effective && state.tariffs.effective > new Date().toISOString().slice(0, 10) ? fallback : Number(state.tariffs?.[key] ?? fallback); }
-function notify(text) { if (state.role === 'Operator') return; state.notifications.unshift({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, title: text.slice(0, 80), body: text, text, when: new Date().toLocaleString(), read: false }); if (document.getElementById('notifications')) renderNotifications(); }
+function notify(text, announce = true) {
+  if (state.role === 'Operator') return;
+  state.notifications.unshift({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, title: text.slice(0, 80), body: text, text, when: new Date().toLocaleString(), read: false });
+  if (!announce) return;
+  if (document.getElementById('notifications')) renderNotifications();
+  message(text);
+}
 function initHubMap() {
   const element = document.getElementById('hubMap');
   if (!element || !window.L || hubMap) return;
@@ -87,12 +134,13 @@ function renderHubPopup(hub) {
 function initJourneyMap() {
   const element = document.getElementById('journeyMap');
   if (!element || !window.L || journeyMap) return;
-  journeyMap = L.map(element, { scrollWheelZoom: false }).setView([10.7769, 106.7009], 12);
+  journeyMap = L.map(element, { scrollWheelZoom: false }).setView([10.875, 106.799], 14);
   L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(journeyMap);
   journeyOverlays = L.layerGroup().addTo(journeyMap);
 }
 const { showPage } = createRouter({ pages, userPages, operatorPages, getRole: () => state.role, document, window, onPageEnter: {
   notifications: () => renderNotifications(),
+  statistics: refreshVisibleState,
   hubs: () => { initHubMap(); requestAnimationFrame(() => hubMap?.invalidateSize()); },
   journey: () => { initJourneyMap(); requestAnimationFrame(() => journeyMap?.invalidateSize()); }
 } });
@@ -131,15 +179,13 @@ function modal(title, text, kind, fields = '') {
 function closeModal() { back.classList.remove('open'); action = null; previousFocus?.focus(); }
 function esc(value) { return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function chargerCount(hub, connector) { return Number(state.hubSettings[hub]?.chargerTypes?.[connector]) || 0; }
-function reservedChargingSlots(chargers) {
-  return state.reservations.filter(r => r.status === 'Confirmed' && r.connector && r.chargingStart && r.chargingEnd)
-    .flatMap(r => chargers.filter(c => c.connector === r.connector).map(c => {
-      const time = value => { const d = new Date(value); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-      return { charger: c.id, start: time(r.chargingStart), end: time(r.chargingEnd) };
-    }));
-}
 function intervalOverlaps(start, end, otherStart, otherEnd) { return new Date(start) < new Date(otherEnd) && new Date(end) > new Date(otherStart); }
-function freeParking(name) { const hub = state.hubs.find(h => h.name === name), saved = state.hubSettings[name]; if (!saved?.resourceReported) return 0; const occupied = saved.occupiedParking || 0, holds = state.reservations.filter(r => r.hub === name && r.status === 'Confirmed' && (r.type.startsWith('Parking') || r.type.includes('+ parking'))).length + state.reservations.filter(r => r.returnParkingHub === name && ['Confirmed', 'Picked up', 'Completed'].includes(r.status)).length; return Math.max(0, Number(hub?.parking || 0) - occupied - holds); }
+function freeParking(name) {
+  const hub = state.hubs.find(h => h.name === name), settings = state.hubSettings[name], now = Date.now();
+  if (!settings?.resourceReported || settings.status === 'Suspended' || settings.service === 'Restrict parking') return 0;
+  const currentBookings = state.reservations.filter(r => r.hub === name && r.status === 'Confirmed' && (r.type.startsWith('Parking') || r.type.includes('+ parking')) && Date.parse(r.parkingStart || r.chargingStart) <= now && now < Date.parse(r.parkingEnd || r.chargingEnd)).length;
+  return Math.max(0, Number(hub?.parking || 0) - (Number(settings.occupiedParking) || 0) - currentBookings);
+}
 function renderParkingAvailability() {
   const list = document.getElementById('parkingAvailability'); if (!list) return;
   list.innerHTML = state.hubs.map(h => { const free = freeParking(h.name); return `<div class="hub"><span class="hubicon">▱</span><span><b>${esc(h.name)}</b><small>${free} of ${h.parking} spaces available</small></span><span class="badge ${free ? '' : 'warn'}">${free ? 'Available' : 'Full'}</span></div>`; }).join('');
@@ -155,7 +201,7 @@ function renderActiveSession() {
 }
 function filterVehicles(selectedHub = addressFlow?.selectedVehicleHub() || '') {
   const search = document.querySelector('#find .filters .search'); if (!search) return;
-  const q = search.value.toLowerCase(), type = document.getElementById('vehicleTypeFilter').value, battery = Number(document.getElementById('minimumBattery').value), range = Number(document.getElementById('minimumRange').value);
+  const q = search.value.toLowerCase(), type = document.getElementById('vehicleTypeFilter').value, battery = Number(document.getElementById('minimumBattery').value), range = Math.max(Number(document.getElementById('minimumRange').value), addressFlow?.requiredJourneyRange() || 0);
   document.querySelectorAll('.vehicle').forEach(card => { card.hidden = (!!q && !card.innerText.toLowerCase().includes(q)) || (selectedHub && card.dataset.hub !== selectedHub) || (type !== 'All vehicle types' && card.dataset.type !== type) || Number(card.dataset.battery) < battery || Number(card.dataset.range) < range; });
 }
 function hubOptions(selected = '') { return state.hubs.map(h => `<option value="${esc(h.name)}" ${h.name === selected ? 'selected' : ''}>${esc(h.name)}</option>`).join(''); }
@@ -168,11 +214,11 @@ function availableChargingSlots(hub, connector) {
     return booked < capacity;
   });
 }
-addressFlow = initializeAddressFlows({ document, window, state, addressSearch, domain: MobilityDomain, esc, freeParking, chargerCount, availableChargingSlots, showPage, filterVehicles, message, initJourneyMap, getJourneyMap: () => journeyMap, getJourneyOverlays: () => journeyOverlays });
+addressFlow = initializeAddressFlows({ document, window, state, addressSearch, domain: MobilityDomain, esc, freeParking, chargerCount, availableChargingSlots, openCharging: options => userActions.openCharging(options), showPage, filterVehicles, message, initJourneyMap, getJourneyMap: () => journeyMap, getJourneyOverlays: () => journeyOverlays });
 initializeSimulation({ document, state, domain: MobilityDomain, networkSnapshot: () => state.hubs.map(hub => ({ ...hub, ...(state.hubSettings[hub.name] || {}) })) });
 const { renderReservations, renderVehicleAvailability, renderIncidents, renderTransfers, renderChargingSessions, renderChargingSchedule, renderNotices, renderUserReports, renderNotifications, renderHubSettings, renderOverview, renderStatistics, renderNetwork, renderHubDiscovery } = createRenderers({ state, MobilityDomain, esc, freeParking, currentTariff, filterVehicles: () => filterVehicles(), document });
-const userActions = initializeUserActions({ document, state, domain: MobilityDomain, apiRequest, modal, closeModal, setAction: value => { action = value; }, message, save, getSaveQueue: () => saveQueue, notify, renderReservations, renderNotifications, showPage, currentTariff, freeParking, chargerCount, intervalOverlaps, hubOptions });
-const operatorActions = initializeOperatorActions({ document, state, domain: MobilityDomain, modal, closeModal, setAction: value => { action = value; }, message, notify, save, renderTransfers, renderHubSettings, renderNetwork, renderHubDiscovery, renderIncidents, renderUserReports, renderNotices, renderNotifications, renderChargingSchedule, renderChargingSessions, hubOptions, esc, reservedChargingSlots });
+const userActions = initializeUserActions({ document, state, domain: MobilityDomain, apiRequest, modal, closeModal, setAction: value => { action = value; }, message, save, getSaveQueue: () => saveQueue, notify, renderReservations, renderNotifications, showPage, currentTariff, chargerCount, intervalOverlaps, hubOptions, esc, preferredReturnHub: addressFlow.preferredReturnHub, requiredJourneyRange: addressFlow.requiredJourneyRange });
+const operatorActions = initializeOperatorActions({ document, state, domain: MobilityDomain, modal, closeModal, setAction: value => { action = value; }, message, notify, save, renderTransfers, renderHubSettings, renderNetwork, renderHubDiscovery, renderIncidents, renderUserReports, renderNotices, renderNotifications, renderChargingSchedule, renderChargingSessions, hubOptions, esc });
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'refresh') { b.disabled = true; try { await saveQueue; if (savedRevision !== saveRevision) throw new Error('Pending changes could not be saved.'); await syncSharedState(); message('Latest shared data refreshed.'); } catch (error) { message(error.message); } finally { b.disabled = false; } return; }
@@ -192,12 +238,12 @@ document.addEventListener('change', e => {
     if (key === 'Type 2' || key === 'CCS') { const types = { ...(saved.chargerTypes || {}), [key]: value }; if ((types['Type 2'] || 0) + (types.CCS || 0) > hub.chargers) { message('Connector counts exceed this hub charger capacity.'); renderHubSettings(); return; } saved.chargerTypes = types; }
     else saved[key] = value;
     saved.resourceReported = true;
-    save(); renderHubSettings(); renderNetwork(); renderParkingAvailability(); renderStatistics(); renderTransfers();
+    save('hubSettings'); renderHubSettings(); renderNetwork(); renderParkingAvailability(); renderStatistics(); renderTransfers();
     if (document.getElementById('simulationHub').value === hub.name) document.getElementById('scenarioVehicles').value = saved.availableVehicles || 0;
   }
   if (e.target.matches('[data-service]')) {
     const row = e.target.closest('tr'), hub = row.cells[0].innerText.trim().split('\n')[0], key = e.target.parentElement.cellIndex === 4 ? 'status' : 'service';
-    state.hubSettings[hub] ||= {}; state.hubSettings[hub][key] = e.target.value; save();
+    state.hubSettings[hub] ||= {}; state.hubSettings[hub][key] = e.target.value; save('hubSettings');
     const service = state.hubSettings[hub].service, kind = service === 'Restrict parking' ? 'Parking' : service === 'Restrict charging' ? 'Charging' : service === 'Restrict vehicle rentals' ? 'Vehicle rental' : null;
     const statusBlocked = ['Restricted', 'Suspended'].includes(state.hubSettings[hub].status);
     const restrictive = statusBlocked || Boolean(kind);
@@ -205,7 +251,7 @@ document.addEventListener('change', e => {
     state.reservations.forEach(r => { if (r.hub === hub) delete r.serviceImpact; });
     affected.forEach(r => { r.serviceImpact = e.target.value; notify(`Reservation #${r.id} at ${hub} may be affected by ${e.target.value}.`); });
     renderHubSettings(); renderNetwork(); renderReservations(); renderNotifications();
-    message(`Service setting updated: ${e.target.value}. ${affected} booking(s) may be affected.`);
+    message(`Service setting updated: ${e.target.value}. ${affected.length} booking(s) may be affected.`);
   }
 });
 document.addEventListener('submit', e => {
@@ -217,9 +263,9 @@ document.addEventListener('submit', e => {
     delete data.email;
     try { state.profile = { ...new MobilityDomain.User(state.profile || {}).updateProfile(data) }; }
     catch (error) { message(error.message); return; }
-    save(); document.querySelector('.account b').textContent = state.profile.name; message('Profile updated.');
+    save('profile'); document.querySelector('.account b').textContent = state.profile.name; message('Profile updated.');
   } else {
-    state.tariffs = data; save(); message('Prototype tariffs saved with the selected effective date.');
+    state.tariffs = data; save('tariffs'); message('Prototype tariffs saved with the selected effective date.');
   }
 });
 document.getElementById('modalCancel').onclick = closeModal;
@@ -237,6 +283,8 @@ document.getElementById('modalOk').onclick = async () => {
   }
   save(); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications();
 };
-await mountRolePages(); addressFlow.populateCampusPicker(); document.querySelector('#parkingForm select[name=hub]').innerHTML = hubOptions('VNU Central Library'); document.getElementById('simulationHub').innerHTML = hubOptions('VNU Central Library'); document.getElementById('scenarioVehicles').value = state.hubSettings['VNU Central Library']?.availableVehicles || 0; const statsHub = document.querySelector('#statistics .panelhead select'); statsHub.innerHTML = `<option>All hubs</option>${state.hubs.map(h => `<option>${esc(h.name)}</option>`).join('')}`; const departure = document.querySelector('#journey input[type="datetime-local"]'); const departureTime = new Date(Date.now() + 60 * 60_000); departure.value = new Date(departureTime.getTime() - departureTime.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); renderRole(); initializeViewMode({ document, window, onChange: () => { if (hubMap) requestAnimationFrame(() => hubMap.invalidateSize()); } }); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderActiveSession(); renderHubDiscovery(); renderFreshness(); renderNetwork(); renderStatistics(); setInterval(renderFreshness, 60_000); setInterval(() => { if (document.visibilityState === 'visible') syncSharedState().catch(() => {}); }, 2_000);  showPage(state.role === 'User' ? 'overview' : 'network'); document.querySelector('.shell').hidden = !currentAccount; document.querySelector('.mobile-nav').hidden = !currentAccount; document.body.classList.remove('app-loading');
+await mountRolePages(); addressFlow.populateCampusPicker(); document.querySelector('#parkingForm select[name=hub]').innerHTML = hubOptions('VNU Central Library'); document.getElementById('simulationHub').innerHTML = hubOptions('VNU Central Library'); document.getElementById('scenarioVehicles').value = state.hubSettings['VNU Central Library']?.availableVehicles || 0; const statsHub = document.querySelector('#statistics .panelhead select'); statsHub.innerHTML = `<option>All hubs</option>${state.hubs.map(h => `<option>${esc(h.name)}</option>`).join('')}`; const departure = document.querySelector('#journey input[type="datetime-local"]'); const departureTime = new Date(Date.now() + 60 * 60_000); departure.value = new Date(departureTime.getTime() - departureTime.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); renderRole(); initializeViewMode({ document, window, onChange: () => { if (hubMap) requestAnimationFrame(() => hubMap.invalidateSize()); } }); renderReservations(); renderIncidents(); renderNotices(); renderUserReports(); renderNotifications(); renderHubSettings(); renderTransfers(); renderChargingSessions(); renderChargingSchedule(); renderParkingAvailability(); renderActiveSession(); renderHubDiscovery(); renderFreshness(); renderNetwork(); renderStatistics(); setInterval(renderFreshness, 60_000); setInterval(refreshVisibleState, 1_000);  showPage(state.role === 'User' ? 'overview' : 'network'); document.querySelector('.shell').hidden = !currentAccount; document.querySelector('.mobile-nav').hidden = !currentAccount; document.body.classList.remove('app-loading');
 
+document.addEventListener('visibilitychange', refreshVisibleState);
+sharedUpdates?.addEventListener('message', refreshVisibleState);
 })();

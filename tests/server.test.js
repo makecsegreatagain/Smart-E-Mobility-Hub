@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { mkdtemp, mkdir, rm, rmdir } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
+const { summarizeReservations, demoVehicles, chargingPoints } = require('../src/shared/domain.js');
 
 let createServer;
 try { ({ createServer } = require('../server.js')); } catch {}
@@ -210,11 +211,14 @@ test('charging reservations create private operator-managed sessions and reject 
   const operator = await signUp('operator@example.test'), user = await signUp('rider@example.test');
   const request = (account, method = 'GET', body) => fetch(`${base}/api/state`, { method, headers: { cookie: account.cookie, 'x-app-role': account.account.role, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const userState = await (await request(user)).json(), hub = 'VNU Central Library';
-  userState.reservations.push({ id: 'charge-1', name: 'Pedal-assist electric bicycle', type: 'Charging · Type 2', hub, connector: 'Type 2', chargingStart: '2026-11-24T12:00:00.000Z', chargingEnd: '2026-11-24T13:00:00.000Z', status: 'Confirmed', rate: 3500, estimatedCost: 5250 });
+  userState.reservations.push({ id: 'charge-1', name: 'Pedal-assist electric bicycle', type: 'Charging · Type 2', hub, connector: 'Type 2', chargingStart: new Date(Date.now() + 3_600_000).toISOString(), chargingEnd: new Date(Date.now() + 7_200_000).toISOString(), status: 'Confirmed', rate: 3500, estimatedCost: 5250 });
   assert.equal((await request(user, 'PUT', userState)).status, 200);
   const operatorState = await (await request(operator)).json();
   assert.equal(operatorState.chargingSessions.length, 1);
   assert.equal(operatorState.chargingSessions[0].reservationId, 'charge-1');
+  const point = chargingPoints(operatorState.hubs, operatorState.hubSettings).find(point => point.hub === hub && point.connector === 'Type 2');
+  assert.equal((await request(operator, 'PUT', { sharedRevision: operatorState.sharedRevision, chargingSchedule: [{ id: operatorState.chargingSchedule[0].id, charger: point.id }] })).status, 200);
+  Object.assign(operatorState, await (await request(operator)).json());
   operatorState.chargingSessions[0].status = 'Charging';
   operatorState.chargingSessions[0].chargerStatus = 'Charging';
   assert.equal((await request(operator, 'PUT', operatorState)).status, 200);
@@ -342,7 +346,8 @@ test('server expires an unclaimed rental and releases its vehicle without an act
 });
 
 test('server rejects overlapping parking and charging reservations beyond Hub capacity', async t => {
-  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'] });
+  const currentTime = Math.floor(Date.now() / 60_000) * 60_000 + 30_000;
+  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['operator@example.test'], now: () => currentTime });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -358,17 +363,22 @@ test('server rejects overlapping parking and charging reservations beyond Hub ca
   operatorState.hubSettings[hub].occupiedParking = 0;
   operatorState.hubSettings[hub].chargerTypes = { 'Type 2': 1 };
   assert.equal((await request(operator, 'PUT', operatorState)).status, 200);
-  const start = new Date(Date.now() + 60 * 60_000).toISOString(), end = new Date(Date.now() + 2 * 60 * 60_000).toISOString();
+  const start = new Date(currentTime + 60 * 60_000).toISOString(), end = new Date(currentTime + 2 * 60 * 60_000).toISOString();
+  const parkingStart = new Date(currentTime - 30_000).toISOString();
   const addReservation = async (account, reservation) => {
     const state = await (await request(account)).json(); state.reservations.push(reservation); return request(account, 'PUT', state);
   };
-  const parking = owner => ({ id: `parking-${owner}`, name: 'Parking · Test', type: 'Parking · Private EV', hub, parkingStart: start, parkingEnd: end, status: 'Confirmed' });
+  const parking = owner => ({ id: `parking-${owner}`, name: 'Parking · Test', type: 'Parking · Private EV', hub, parkingStart, parkingEnd: end, status: 'Confirmed' });
   assert.equal((await addReservation(first, { ...parking('invalid'), status: 'Completed' })).status, 400);
   assert.equal((await addReservation(first, parking('first'))).status, 200);
   assert.equal((await addReservation(second, parking('second'))).status, 409);
   const charging = owner => ({ id: `charging-${owner}`, name: 'Charging · Electric motorcycle', type: 'Charging · Type 2', hub, connector: 'Type 2', chargingStart: start, chargingEnd: end, status: 'Confirmed' });
   assert.equal((await addReservation(first, charging('first'))).status, 200);
   assert.equal((await addReservation(second, charging('second'))).status, 409);
+  const { reservations } = await (await request(operator)).json();
+  assert.deepEqual(summarizeReservations(reservations, hub, 'Last 7 days', new Date(currentTime)), {
+    trips: 0, parking: 1, charging: 1, confirmed: 2, completed: 0, cancelled: 0
+  });
 });
 
 test('static server exposes only demo assets, not repository documents', async t => {
@@ -391,4 +401,114 @@ test('static server exposes only demo assets, not repository documents', async t
   assert.equal((await fetch(`${base}/ui/features/operator-actions.mjs`)).status, 200);
   assert.equal((await fetch(`${base}/ui/core/router.mjs`)).status, 200);
   assert.equal((await fetch(`${base}/ui/core/view-mode.mjs`)).status, 200);
+});
+
+test('conflicting checkout, a stale operator save, and shared parking keep resources consistent', async t => {
+  let clock = Date.now();
+  const server = createServer({ ephemeral: true, requireAuth: true, operatorEmails: ['op@example.test'], now: () => clock });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  async function signUp(email) {
+    const response = await fetch(base + '/api/register', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'local demo password' })
+    });
+    assert.equal(response.status, 200);
+    return response.headers.get('set-cookie').split(';')[0];
+  }
+  const operator = await signUp('op@example.test');
+  const first = await signUp('one@example.test');
+  const second = await signUp('two@example.test');
+  const request = (cookie, method = 'GET', body, path = '/api/state') => fetch(base + path, {
+    method, headers: { cookie, 'content-type': 'application/json' },
+    body: body && JSON.stringify(body)
+  });
+  const state = async cookie => (await request(cookie)).json();
+  const put = async (cookie, data) => (await request(cookie, 'PUT', data)).status;
+  const pay = async (cookie, id) => (await request(cookie, 'POST', {}, '/api/reservations/' + id + '/pay')).status;
+  const add = async (cookie, booking) => {
+    const snapshot = await state(cookie);
+    snapshot.reservations.push(booking);
+    return put(cookie, snapshot);
+  };
+  const cachedOperator = await state(operator);
+  const hub = 'VNU Central Library';
+  const car = demoVehicles(cachedOperator.hubs).find(item => item.hub === hub);
+  const inventoryBefore = cachedOperator.hubSettings[hub].availableVehicles;
+  const start = new Date(Date.now() + 3_600_000).toISOString();
+  const end = new Date(Date.now() + 7_200_000).toISOString();
+  const rental = {
+    name: car.type, type: 'Vehicle rental', hub, returnHub: hub,
+    vehicleType: car.type, battery: car.battery, rangeKm: car.rangeKm,
+    vehicleId: car.id, status: 'AwaitingPayment', pickupAt: start, hours: '1'
+  };
+  assert.equal(await add(first, { ...rental, id: 'first' }), 200);
+  assert.equal(await add(second, { ...rental, id: 'second' }), 409);
+  assert.equal(await pay(first, 'first'), 200);
+  const beforeStaleSave = await state(operator);
+  assert.equal(beforeStaleSave.hubSettings[hub].availableVehicles, inventoryBefore - 1);
+  cachedOperator.hubSettings[hub].occupiedParking = 0;
+  assert.equal(await put(operator, cachedOperator), 409);
+  assert.equal(await put(operator, { profile: { name: 'Demo operator' } }), 200);
+  assert.equal((await state(operator)).hubSettings[hub].availableVehicles, inventoryBefore - 1);
+  const stats = await state(operator);
+  stats.hubs.find(item => item.name === hub).parking = 1;
+  stats.hubSettings[hub].occupiedParking = 0;
+  assert.equal(await put(operator, stats), 200);
+  assert.equal(await add(first, { id: 'park', name: 'Parking', type: 'Parking', hub, parkingStart: start, parkingEnd: end, status: 'Confirmed' }), 200);
+  const charging = await add(second, { id: 'charge', name: 'Charging', type: 'Charging · Type 2 + parking', connector: 'Type 2', hub, chargingStart: start, chargingEnd: end, status: 'Confirmed' });
+  const operations = await state(operator);
+  assert.equal(charging, 409);
+  assert.equal(operations.chargingSessions.length, 0);
+  const earlier = await state(first);
+  earlier.reservations.find(item => item.id === 'park').status = 'Cancelled';
+  assert.equal(await put(first, earlier), 200);
+  assert.equal(await add(second, { id: 'charge', name: 'Charging', type: 'Charging · Type 2 + parking', connector: 'Type 2', hub, chargingStart: start, chargingEnd: end, status: 'Confirmed' }), 200);
+  const scheduled = await state(operator);
+  assert.equal(scheduled.chargingSchedule[0].reservationId, 'charge');
+  assert.equal(scheduled.chargingSchedule[0].hub, hub);
+  assert.equal(scheduled.chargingSessions.length, 1);
+  const points = chargingPoints(scheduled.hubs, scheduled.hubSettings).filter(point => point.connector === 'Type 2');
+  const assign = point => put(operator, { sharedRevision: scheduled.sharedRevision, chargingSchedule: [{ id: scheduled.chargingSchedule[0].id, charger: point.id }] });
+  assert.equal(await assign(points.find(point => point.hub !== hub)), 409);
+  const point = points.find(point => point.hub === hub);
+  assert.equal(await assign(point), 200);
+  const assigned = await state(second);
+  assert.equal(assigned.chargingSessions[0].charger, point.id);
+  assert.match(assigned.notifications.at(-1).body, /Type 2 #1/);
+  const running = await state(operator);
+  running.chargingSessions[0].status = 'Charging';
+  assert.equal(await put(operator, { sharedRevision: running.sharedRevision, chargingSessions: running.chargingSessions }), 200);
+  const stopped = await state(operator);
+  stopped.chargingSessions[0].status = 'Completed';
+  assert.equal(await put(operator, { sharedRevision: stopped.sharedRevision, chargingSessions: stopped.chargingSessions }), 200);
+  assert.equal((await state(second)).reservations[0].status, 'Completed');
+
+  const anotherCar = demoVehicles(cachedOperator.hubs).find(item => item.hub === hub && item.id !== car.id);
+  const unpaid = { ...rental, name: anotherCar.type, vehicleType: anotherCar.type, battery: anotherCar.battery, rangeKm: anotherCar.rangeKm, vehicleId: anotherCar.id };
+  assert.equal(await add(first, { ...unpaid, id: 'unpaid' }), 200);
+  clock += 5 * 60_000 + 1;
+  assert.equal((await state(first)).reservations.find(item => item.id === 'unpaid').status, 'Expired');
+  assert.equal(await add(second, { ...unpaid, id: 'after-expiry' }), 200);
+  const transferState = await state(operator);
+  const destinationHub = 'Metro National University Station Hub';
+  const availableVehicle = demoVehicles(transferState.hubs, transferState.vehicleLocations)
+    .find(vehicle => vehicle.hub === hub && vehicle.id !== car.id && vehicle.id !== anotherCar.id);
+  transferState.transfers.push({ id: 'move-one', from: hub, to: destinationHub, count: 1, status: 'Pending' });
+  assert.equal(await put(operator, { sharedRevision: transferState.sharedRevision, transfers: transferState.transfers }), 200);
+  const decision = await state(operator);
+  decision.transfers.find(item => item.id === 'move-one').status = 'Approved';
+  assert.equal(await put(operator, { sharedRevision: decision.sharedRevision, transfers: decision.transfers }), 200);
+  assert.equal((await state(operator)).vehicleLocations[availableVehicle.id], destinationHub);
+  clock = Date.parse(start);
+  const picked = await state(first);
+  picked.reservations.find(item => item.id === 'first').status = 'Picked up';
+  assert.equal(await put(first, picked), 200);
+  const extensionEnd = new Date(clock + 2 * 3_600_000).toISOString();
+  const blockedEnd = new Date(clock + 3 * 3_600_000).toISOString();
+  assert.equal(await add(second, { id: 'extended-parking', name: 'Parking', type: 'Parking', hub, parkingStart: extensionEnd, parkingEnd: blockedEnd, status: 'Confirmed' }), 200);
+  const extension = await state(first);
+  extension.reservations.find(item => item.id === 'first').hours = 2;
+  assert.equal(await put(first, extension), 409);
 });

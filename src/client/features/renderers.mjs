@@ -8,7 +8,7 @@ export function createRenderers({ state, MobilityDomain, esc, freeParking, curre
   }
   function renderVehicleAvailability() {
     const grid = document.getElementById('vehicleCards'); if (!grid) return;
-    const fleet = MobilityDomain.demoVehicles(state.hubs), assigned = new Set(state.reservations.filter(item => item.vehicleId && ['AwaitingPayment', 'Confirmed', 'Picked up'].includes(item.status)).map(item => item.vehicleId));
+    const fleet = MobilityDomain.demoVehicles(state.hubs, state.vehicleLocations), assigned = new Set(state.reservations.filter(item => item.vehicleId && ['AwaitingPayment', 'Confirmed', 'Picked up'].includes(item.status)).map(item => item.vehicleId));
     const cards = state.hubs.flatMap(hub => {
       const settings = state.hubSettings[hub.name] || {}, blocked = !settings.resourceReported || settings.status === 'Suspended' || settings.service === 'Restrict vehicle rentals', rate = currentTariff('rental', 25000) / 1000;
       const vehicles = blocked ? [] : fleet.filter(vehicle => vehicle.hub === hub.name && !assigned.has(vehicle.id)).slice(0, Math.max(0, Number(settings.availableVehicles) || 0));
@@ -35,8 +35,13 @@ export function createRenderers({ state, MobilityDomain, esc, freeParking, curre
     document.querySelector('#sessions tbody').innerHTML = state.chargingSessions.map(s => `<tr><td>${esc(s.id)}</td><td>${esc(s.vehicle)}</td><td>${esc(s.charger)}<br><small>${esc(s.chargerStatus)}</small></td><td><span class="badge ${['Interrupted', 'Awaiting connection'].includes(s.status) ? 'warn' : ''}">${esc(s.status)}</span></td><td>${esc(s.energy)}${s.finalCharge ? `<br>Final charge ₫${Number(s.finalCharge).toLocaleString()}` : ''}</td><td>${s.status === 'Awaiting connection' ? `<button class="link" data-ui="start-session" data-id="${esc(s.id)}" ${s.chargerStatus !== 'Available' ? 'disabled title="Charging point unavailable"' : ''}>Confirm & start</button>` : s.status === 'Charging' ? `<button class="link" data-ui="stop-session" data-id="${esc(s.id)}">Stop</button> · <button class="link" data-ui="interrupt-session" data-id="${esc(s.id)}">Interrupt</button>` : 'Session updated'}</td></tr>`).join('') || '<tr><td colspan="6">No charging sessions.</td></tr>';
   }
   function renderChargingSchedule() {
-    const rank = s => s.battery <= 20 ? 0 : s.battery <= 40 ? 1 : 2;
-    document.querySelector('#schedule tbody').innerHTML = [...state.chargingSchedule].sort((a, b) => rank(a) - rank(b) || a.next.localeCompare(b.next)).map(s => `<tr><td>${esc(s.vehicle)}</td><td>${s.battery}%</td><td>${esc(s.next)}</td><td>${esc(s.charger)}</td><td><span class="badge ${rank(s) === 0 ? 'danger' : rank(s) === 1 ? 'warn' : ''}">${rank(s) === 0 ? 'High' : rank(s) === 1 ? 'Medium' : 'Low'}</span></td><td>${esc(s.slot)}</td><td><button class="link" data-ui="adjust-slot" data-id="${esc(s.id)}">Adjust</button></td></tr>`).join('') || '<tr><td colspan="7">No charging schedule items.</td></tr>';
+    const rank = item => item.battery == null ? 3 : item.battery <= 20 ? 0 : item.battery <= 40 ? 1 : 2;
+    const time = value => new Date(value).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+    document.querySelector('#schedule tbody').innerHTML = [...state.chargingSchedule].sort((a, b) => rank(a) - rank(b) || String(a.next).localeCompare(String(b.next))).map(item => {
+      const session = state.chargingSessions.find(session => session.id === item.id);
+      const adjustable = session?.status === 'Awaiting connection' && Date.parse(item.end) > Date.now();
+      return `<tr><td>${esc(item.vehicle)}${item.hub ? `<br><small>${esc(item.hub)}</small>` : ''}</td><td>${item.battery == null ? '—' : `${esc(item.battery)}%`}</td><td>${esc(item.start ? time(item.next) : item.next)}</td><td>${esc(item.charger || 'Awaiting assignment')}</td><td><span class="badge ${rank(item) === 0 ? 'danger' : rank(item) === 1 ? 'warn' : ''}">${['High', 'Medium', 'Low', 'Unknown'][rank(item)]}</span></td><td>${esc(item.start ? `${time(item.start)} – ${time(item.end)}` : item.slot)}</td><td>${adjustable && item.charger ? `<button class="link" data-ui="adjust-slot" data-id="${esc(item.id)}">Change point</button>` : ''}</td></tr>`;
+    }).join('') || '<tr><td colspan="7">No charging schedule items.</td></tr>';
   }
   function renderNotices() {
     const body = document.getElementById('noticesBody');

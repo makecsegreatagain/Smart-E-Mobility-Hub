@@ -1,12 +1,35 @@
 [
   {
     "id": "CD01",
-    "name": "Implemented Domain Class Model",
-    "stories": [],
-    "fr": "",
+    "name": "Full System Domain Class Model",
+    "stories": [
+      "US01",
+      "US02",
+      "US03",
+      "US04",
+      "US05",
+      "US06",
+      "US07",
+      "US08",
+      "US09",
+      "US10",
+      "US11",
+      "US12",
+      "US13",
+      "US14",
+      "US15",
+      "US16",
+      "US17",
+      "US18",
+      "US19",
+      "US20",
+      "US21",
+      "US22"
+    ],
+    "fr": "FR01-FR46",
     "kind": "class",
     "file": "CD01_Domain_Class_Model",
-    "precondition": "Reflects the six domain classes implemented in src/shared/domain.js."
+    "precondition": "Covers the full specification-level domain model; implemented classes are distinguished from specified and optional concepts."
   },
   {
     "id": "SD01",

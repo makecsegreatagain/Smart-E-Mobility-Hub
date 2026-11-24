@@ -165,6 +165,14 @@ test('usage statistics aggregate actual reservation state with a hub filter', ()
   assert.deepEqual(domain.summarizeReservations(reservations, 'HCMUT'), { trips: 1, parking: 1, charging: 0, confirmed: 1, completed: 1, cancelled: 0 });
 });
 
+test('fleet follows recorded vehicle locations', () => {
+  const hubs = [{ name: 'A', vehicles: 2 }, { name: 'B', vehicles: 2 }];
+  const id = domain.demoVehicles(hubs)[0].id;
+  const moved = domain.demoVehicles(hubs, { [id]: 'B' });
+  assert.equal(moved.find(vehicle => vehicle.id === id).hub, 'B');
+  assert.equal(moved.filter(vehicle => vehicle.hub === 'A').length, 1);
+});
+
 test('usage statistics apply the selected date window', () => {
   const rows = [
     { type: 'Vehicle rental', status: 'Completed', createdAt: '2026-11-10T00:00:00Z' },

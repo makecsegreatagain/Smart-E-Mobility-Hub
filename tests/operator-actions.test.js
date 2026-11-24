@@ -81,7 +81,7 @@ test('confirming a service notice publishes and renders it', async () => {
   assert.equal(rendered, 1);
 });
 
-test('approving a transfer moves inventory only when destination capacity is available', async () => {
+test('approving a transfer checks capacity and leaves inventory changes to the server', async () => {
   const { initializeOperatorActions } = await import('../src/client/features/operator-actions.mjs');
   let clickHandler;
   const transfer = { id: 1, from: 'A', to: 'B', count: 2, status: 'Pending' };
@@ -91,7 +91,7 @@ test('approving a transfer moves inventory only when destination capacity is ava
   };
   initializeOperatorActions({
     document: { addEventListener(type, handler) { if (type === 'click') clickHandler = handler; } }, state,
-    message() {}, notify() {}, save() {}, renderTransfers() {}, renderHubSettings() {}, renderNetwork() {}, renderHubDiscovery() {}
+    message() {}, notify() {}, save: async () => true, renderTransfers() {}, renderHubSettings() {}, renderNetwork() {}, renderHubDiscovery() {}
   });
   clickHandler({ target: { closest: () => ({ dataset: { ui: 'approve-transfer', id: '1' } }) } });
   assert.equal(transfer.status, 'Pending');
@@ -99,6 +99,6 @@ test('approving a transfer moves inventory only when destination capacity is ava
   state.hubSettings.B.availableVehicles = 2;
   clickHandler({ target: { closest: () => ({ dataset: { ui: 'approve-transfer', id: '1' } }) } });
   assert.equal(transfer.status, 'Approved');
-  assert.equal(state.hubSettings.A.availableVehicles, 1);
-  assert.equal(state.hubSettings.B.availableVehicles, 4);
+  assert.equal(state.hubSettings.A.availableVehicles, 3);
+  assert.equal(state.hubSettings.B.availableVehicles, 2);
 });

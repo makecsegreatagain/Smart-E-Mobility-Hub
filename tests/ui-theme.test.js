@@ -22,7 +22,7 @@ test('user-only sidebar content stays hidden in the operator workspace', () => {
 test('shared refresh does not repaint every operator panel for one changed field', () => {
   const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
   assert.match(app, /const changed = fields\.filter\(/);
-  assert.match(app, /if \(has\('hubs', 'hubSettings'\)\)/);
+  assert.match(app, /if \(has\('hubs', 'hubSettings', 'vehicleLocations'\)\)/);
   assert.doesNotMatch(app, /renderReservations\(\); renderIncidents\(\); renderNotices\(\); renderUserReports\(\); renderNotifications\(\); renderHubSettings\(\); renderTransfers\(\); renderChargingSessions\(\); renderChargingSchedule\(\); renderParkingAvailability\(\); renderChargingPoints\(\); renderNetwork\(\); renderStatistics\(\); renderFreshness\(\); renderRole\(\);/);
 });
 
@@ -119,7 +119,7 @@ test('overview and operator inbox do not show a fake account or stale sample act
   assert.doesNotMatch(html, /Alex|02 NOVEMBER 2026|Reservation confirmed|Today, 10:30/);
   assert.doesNotMatch(`${html}${pages}`, /1,284|8\.2%|3 e-scooters|Parking at VNU Library|CS-1024|06:00|9:42 AM|92\.4%|64 spaces available|Only 7 vehicles available/);
   assert.match(html, /id="greetingName"/);
-  assert.match(app, /function notify\(text\) \{\s*if \(state\.role === 'Operator'\) return;/);
+  assert.match(app, /function notify\(text, announce = true\) \{\s*if \(state\.role === 'Operator'\) return;/);
   assert.match(app, /if \(b\.id === 'refresh'\) \{[^}]*syncSharedState/);
   assert.match(renderers, /state\.noticeReads\[n\.id\] === n\.updated/);
 });
@@ -131,7 +131,7 @@ test('overview greeting has a useful fallback and ignores whitespace-only profil
   assert.match(app, /state\.profile\?\.name\?\.trim\(\)/);
 });
 
-test('role pages are isolated and notification refresh is near real-time', () => {
+test('role pages are isolated', () => {
   const html = readFileSync(new URL('../src/client/index.html', `file://${__dirname}/`), 'utf8');
   const rolePages = readFileSync(new URL('../src/client/role-pages.html', `file://${__dirname}/`), 'utf8');
   const css = readFileSync(new URL('../src/client/styles.css', `file://${__dirname}/`), 'utf8');
@@ -147,15 +147,13 @@ test('role pages are isolated and notification refresh is near real-time', () =>
   assert.match(css, /\.page\[data-role\]\[hidden\]\{display:none!important\}/);
   assert.match(app, /document\.querySelector\('\.shell'\)\.hidden = !currentAccount/);
   assert.match(app, /document\.body\.classList\.remove\('app-loading'\)/);
-  assert.match(app, /syncSharedState\(\)\.catch\(\(\) => \{\}\); \}, 2_000\)/);
   assert.match(app, /notifications:\s*\(\)\s*=>\s*renderNotifications\(\)/);
 });
 
 test('resolved address is shown with nearby hub results', () => {
-  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
   const addressFlow = readFileSync(new URL('../src/client/features/address-flow.mjs', `file://${__dirname}/`), 'utf8');
-  assert.match(addressFlow, /Address found:/);
-  assert.match(addressFlow, /domain\.campusHubs\(state\.hubs\)/);
+  assert.match(addressFlow, /<b>Start A:<\/b> \$\{esc\(origin\.label\)\}/);
+  assert.match(addressFlow, /Nearest pickup hubs A′/);
 });
 
 test('main app delegates data rendering to the rendering feature', () => {
@@ -195,4 +193,33 @@ test('address errors are announced beside the affected journey inputs', () => {
 test('failed server saves restore the authoritative snapshot before notifying the user', () => {
   const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
   assert.match(app, /catch\(async error => \{[\s\S]*?apiRequest\('\/api\/state'\)[\s\S]*?Object\.assign\(state, remote\)[\s\S]*?Could not save demo data to the local server/);
+});
+
+test('shared sync lets one request run at a time and discards a snapshot overtaken by a save', async () => {
+  const { runInNewContext } = require('node:vm');
+  const app = readFileSync(new URL('../src/client/app.js', `file://${__dirname}/`), 'utf8');
+  const sync = app.slice(app.indexOf('async function syncSharedState()'), app.indexOf('function renderFreshness()'));
+  let respond, requests = 0, statistics = 0;
+  const context = {
+    currentAccount: {}, saveRevision: 0, savedRevision: 0, syncing: false,
+    state: { reservations: [] },
+    apiRequest() { requests++; return new Promise(resolve => { respond = resolve; }); },
+    MobilityDomain: require('../src/shared/domain.js'),
+    renderReservations() {}, renderParkingAvailability() {}, renderActiveSession() {},
+    renderOverview() {}, renderNotifications() {}, renderStatistics() { statistics++; }
+  };
+  const syncSharedState = runInNewContext(`${sync}; syncSharedState`, context);
+  const stale = syncSharedState();
+  const overlap = syncSharedState();
+  assert.equal(requests, 1);
+  assert.equal(await overlap, false);
+  context.saveRevision = context.savedRevision = 1;
+  respond({ reservations: [{ id: 'stale' }] });
+  assert.equal(await stale, false);
+  assert.equal(statistics, 0);
+  const fresh = syncSharedState();
+  respond({ reservations: [{ id: 'fresh' }] });
+  assert.equal(await fresh, true);
+  assert.equal(context.state.reservations[0].id, 'fresh');
+  assert.equal(statistics, 1);
 });

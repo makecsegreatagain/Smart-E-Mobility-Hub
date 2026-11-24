@@ -1,5 +1,5 @@
-export function initializeOperatorActions({ document, state, domain, modal, closeModal, setAction, message, notify, save, renderTransfers, renderHubSettings, renderNetwork, renderHubDiscovery, renderIncidents, renderUserReports, renderNotices, renderNotifications, renderChargingSchedule, renderChargingSessions, hubOptions, esc, reservedChargingSlots }) {
-  function handleClick(event) {
+export function initializeOperatorActions({ document, state, domain, modal, closeModal, setAction, message, notify, save, renderTransfers, renderHubSettings, renderNetwork, renderHubDiscovery, renderIncidents, renderUserReports, renderNotices, renderNotifications, renderChargingSchedule, renderChargingSessions, hubOptions, esc }) {
+  async function handleClick(event) {
     const button = event.target.closest('button');
     if (!button) return;
     const { ui, id, hub: hubName } = button.dataset;
@@ -23,33 +23,45 @@ export function initializeOperatorActions({ document, state, domain, modal, clos
       if (accepted) {
         const source = state.hubSettings[transfer.from], target = state.hubSettings[transfer.to], destination = state.hubs.find(item => item.name === transfer.to);
         if (!source?.resourceReported || !target?.resourceReported || source.availableVehicles < transfer.count || !destination || destination.vehicles - target.availableVehicles < transfer.count) { message('Transfer exceeds reported source stock or destination capacity.'); return; }
-        source.availableVehicles -= transfer.count; target.availableVehicles += transfer.count;
       }
       transfer.status = accepted ? 'Approved' : 'Rejected'; transfer.decidedAt = new Date().toLocaleString();
-      renderTransfers(); renderHubSettings(); renderNetwork(); renderHubDiscovery(); notify(`Vehicle transfer ${accepted ? 'approved' : 'rejected'}: ${transfer.from} → ${transfer.to}.`); save(); message(`Transfer ${accepted ? 'approved' : 'rejected'}.`); return;
+      renderTransfers(); renderHubSettings(); renderNetwork(); renderHubDiscovery();
+      if (await save('transfers')) message(`Transfer ${accepted ? 'approved' : 'rejected'}.`);
+      return;
     }
     if (ui === 'edit-notice') {
       const index = Number(id), notice = state.notices[index]; if (!notice) return;
       modal('Update service notice', 'Edit the published notice.', 'edit-notice', `<form id="modalForm"><label>NOTICE<input name="title" required maxlength="100" value="${esc(notice.title)}"></label><label>TARGET<select name="target">${[notice.target, 'All users', ...state.hubs.map(item => `${item.name} users`)].filter((value, i, list) => list.indexOf(value) === i).map(value => `<option>${esc(value)}</option>`).join('')}</select></label><label>MESSAGE<textarea name="message" required maxlength="300" rows="3">${esc(notice.message)}</textarea></label></form>`);
       setAction({ kind: 'edit-notice', id: index }); return;
     }
-    if (ui === 'withdraw-notice') { const notice = state.notices[Number(id)]; if (!notice) return; notice.status = 'Withdrawn'; notify(`Service notice withdrawn: ${notice.title}.`); save(); renderNotices(); message('Notice withdrawn.'); return; }
-    if (ui === 'allocate') {
-      const chargers = [{ id: 'CP-08', connector: 'Type 2' }, { id: 'CP-11', connector: 'Type 2' }, { id: 'CP-03', connector: 'CCS' }], requests = state.chargingSchedule.map(item => { const [start, end] = item.slot.split('–'); return { ...item, connector: item.charger.split(' · ').pop(), start, end }; }), allocated = domain.allocateChargingSlots(requests, chargers, reservedChargingSlots(chargers));
-      allocated.forEach(item => { const request = state.chargingSchedule.find(value => value.id === item.id); request.charger = `${item.charger} · ${item.connector}`; });
-      renderChargingSchedule(); save(); notify(`Charging schedule allocated: ${allocated.length}/${requests.length} compatible sessions.`); message(`${allocated.length} sessions assigned without charger/time conflicts.`); return;
-    }
-    if (ui === 'adjust-slot') {
-      const item = state.chargingSchedule.find(value => value.id === id); if (!item) return;
-      const [chargerId, connector] = item.charger.split(' · '), slot = domain.findChargingSlot(item, ['12:00–13:00', '13:00–14:00', '15:00–16:00'], state.chargingSchedule, reservedChargingSlots([{ id: chargerId, connector }]));
-      if (!slot) { message('No conflict-free slot is available on this charger.'); return; }
-      item.slot = slot; renderChargingSchedule(); save(); notify(`Charging slot adjusted for ${item.vehicle}.`); message(`Slot moved to ${slot}.`); return;
+    if (ui === 'withdraw-notice') { const notice = state.notices[Number(id)]; if (!notice) return; notice.status = 'Withdrawn'; renderNotices(); if (await save('notices')) message('Notice withdrawn.'); return; }
+    if (ui === 'allocate' || ui === 'adjust-slot') {
+      const rows = state.chargingSchedule.filter(item => item.start && item.end && Date.parse(item.end) > Date.now());
+      const waiting = rows.filter(item => state.chargingSessions.some(session => session.id === item.id && session.status === 'Awaiting connection'));
+      const selected = ui === 'adjust-slot' ? waiting.find(item => item.id === id) : null;
+      const requests = ui === 'allocate' ? waiting.filter(item => !item.charger) : selected ? [selected] : [];
+      const occupied = rows.filter(item => item.charger && item !== selected && state.chargingSessions.some(session => session.id === item.id && session.status !== 'Completed'));
+      const chargers = domain.chargingPoints(state.hubs, state.hubSettings).filter(point => point.id !== selected?.charger);
+      const assigned = domain.allocateChargingSlots(requests, chargers, occupied);
+      if (!assigned.length) { message(requests.length ? 'No compatible charging point is free for the booked time.' : 'No charging requests to assign.'); return; }
+      for (const assignment of assigned) {
+        const item = waiting.find(row => row.id === assignment.id);
+        item.charger = assignment.charger;
+        state.chargingSessions.find(session => session.id === item.id).charger = assignment.charger;
+      }
+      if (await save('chargingSchedule')) {
+        renderChargingSchedule(); renderChargingSessions();
+        message(`${assigned.length} of ${requests.length} charging request(s) assigned.`);
+      }
+      return;
     }
     if (ui === 'interrupt-session') { const session = state.chargingSessions.find(item => item.id === id); if (!session) return; modal('Interrupt charging session?', 'Record the charging point condition after the interruption.', 'interrupt-session', '<form id="modalForm"><label>CHARGING POINT STATUS<select name="chargerStatus"><option>Out of service</option><option>Available</option></select></label></form>'); setAction({ kind: 'interrupt-session', id: session.id }); return; }
     if (ui === 'start-session' || ui === 'stop-session') {
       const session = state.chargingSessions.find(item => item.id === id); if (!session) return;
+      if (ui === 'start-session' && !state.chargingSchedule.some(row => row.id === id && row.charger)) { message('Assign a charging point in Smart charging schedule first.'); return; }
       try { Object.assign(session, domain.transitionChargingSession(session, ui === 'start-session' ? 'start' : 'stop')); } catch (error) { message(error.message); return; }
-      if (ui === 'start-session') session.energy = '0.0 kWh'; renderChargingSessions(); save(); notify(`${session.id} ${session.status.toLowerCase()}.`); message(`Session ${session.status.toLowerCase()}.`);
+      if (ui === 'start-session') session.energy = '0.0 kWh'; renderChargingSessions();
+      if (await save('chargingSessions')) message(`Session ${session.status.toLowerCase()}.`);
     }
   }
   async function confirm(action, data) {
@@ -79,7 +91,11 @@ export function initializeOperatorActions({ document, state, domain, modal, clos
       case 'edit-hub': { const hub = state.hubs.find(item => item.name === action.name); if (hub) hub.location = data.location.trim(); renderHubSettings(); message('Hub location updated.'); break; }
       case 'interrupt-session': { const session = state.chargingSessions.find(item => item.id === action.id); if (!session) break; try { Object.assign(session, domain.transitionChargingSession(session, 'interrupt', data.chargerStatus)); } catch (error) { message(error.message); return true; } renderChargingSessions(); notify(`${session.id} interrupted; charging point is ${session.chargerStatus.toLowerCase()}.`); message(`Session interrupted · point ${session.chargerStatus.toLowerCase()}.`); break; }
     }
-    save(); renderIncidents?.(); renderNotices?.(); renderUserReports?.(); renderNotifications?.();
+    const fields = {
+      'update-alert': ['incidents', 'alerts'], transfer: ['transfers'], notice: ['notices'], 'edit-notice': ['notices'],
+      'add-hub': ['hubs'], 'edit-hub': ['hubs'], 'interrupt-session': ['chargingSessions']
+    };
+    save(...fields[action.kind]); renderIncidents?.(); renderNotices?.(); renderUserReports?.(); renderNotifications?.();
     return true;
   }
   document.addEventListener('click', handleClick);

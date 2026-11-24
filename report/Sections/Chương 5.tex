@@ -2,19 +2,16 @@
 \label{sec:system-design}
 
 \subsection{Deployment View}
-The demonstrator runs as a browser application. The optional local Node.js server serves the UI and a JSON state API; direct-file use stores sample state in browser local storage. The role switch changes the demo view only. This deployment view describes the repository implementation, not production infrastructure.
-
+The browser loads the interface and role-specific pages from a Node.js server. The server authenticates sessions, enforces User and Operator roles, and validates bookings against shared Hub capacity. The server stores accounts, shared resources, and personal records in separate JSON files. The temporary preview runs with in-memory state.
 \begin{figure}[htbp]
 \centering
-\resizebox{0.96\linewidth}{!}{%
+\resizebox{0.65\linewidth}{!}{%
 \begin{tikzpicture}[>=Stealth,box/.style={draw,rounded corners,align=center,text width=5cm,minimum height=.9cm}]
   \node[box] (browser) at (0,0) {User or Operator browser\\HTML, CSS, app.js, domain.js};
-  \node[box] (server) at (0,-2.4) {Optional local Node.js server\\static UI + /api/state};
-  \node[box] (json) at (0,-4.8) {Local JSON state file\\atomic replace on save};
-  \node[box] (local) at (-6,-2.4) {Browser localStorage\\standalone fallback};
+  \node[box] (server) at (0,-2.4) {Node.js application server\\static UI, sessions, and booking API};
+  \node[box] (json) at (0,-4.8) {Shared and per-account JSON\\server-controlled persistence};
   \draw[<->] (browser.south)--node[right]{HTTP} (server.north);
   \draw[<->] (server.south)--node[right]{read/write} (json.north);
-  \draw[<->] (browser.west) -| node[above,pos=.25]{direct-file mode} (local.north);
 \end{tikzpicture}
 }%
 \caption{Deployment view of the runnable demo.}
@@ -24,13 +21,13 @@ The demonstrator runs as a browser application. The optional local Node.js serve
 \subsection{Development and Implementation View}
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[>=Stealth,box/.style={draw,rounded corners,align=center,text width=3.6cm,minimum height=.9cm}]
-  \node[box] (html) at (0,0) {UI shell\\Submit2-UI-Design.html};
-  \node[box] (app) at (5,0) {Interaction and state\\ui/app.js};
-  \node[box] (domain) at (10,0) {Pure domain helpers\\ui/domain.js};
-  \node[box] (tests) at (0,-2) {Automated checks\\test/*.test.js};
-  \node[box] (server) at (5,-2) {Demo HTTP API\\server.js};
-  \node[box] (state) at (10,-2) {Persisted sample state\\data/state.json};
+\begin{tikzpicture}[>=Stealth,box/.style={draw,rounded corners,align=center,text width=4.1cm,minimum height=.9cm}]
+  \node[box] (html) at (0,0) {UI shell\\src/client/index.html};
+  \node[box] (app) at (5,0) {Interaction and state\\src/client/app.js};
+  \node[box] (domain) at (10,0) {Domain classes and rules\\src/shared/domain.js};
+  \node[box] (tests) at (0,-2) {Automated checks\\tests/*.test.js};
+  \node[box] (server) at (5,-2) {Authenticated HTTP API\\server.js};
+  \node[box] (state) at (10,-2) {Persisted sample state\\data/shared-state.json};
   \draw[->] (html.east)--(app.west);
   \draw[<->] (app.east)--(domain.west);
   \draw[<->] (app.south)--(server.north);
@@ -42,49 +39,46 @@ The demonstrator runs as a browser application. The optional local Node.js serve
 \end{figure}
 
 \subsection{Domain Class Model}
-The prototype implements the six domain classes in a shared JavaScript module. Their methods own validation and state transitions; their data fields remain JSON-compatible for API and browser storage.
+The domain model covers the entities and relationships needed by US01--US22 and FR01--FR46, including optional requirements. Green classes are implemented in the shared JavaScript domain module. Blue classes describe design responsibilities implemented through application actions and shared functions where noted in the table. Optional requirement concepts are marked separately.
 
-\begin{figure}[htbp]
+\begin{landscape}
+\thispagestyle{empty}
+\begin{figure}[p]
 \centering
-\resizebox{0.96\linewidth}{!}{%
-\begin{tikzpicture}[>=Stealth,class/.style={draw,rectangle,align=left,text width=3.5cm,inner sep=5pt,font=\footnotesize}]
-  \node[class] (user) at (0,0) {\textbf{User}\\id, profile\\+ updateProfile()};
-  \node[class] (hub) at (5,0) {\textbf{MobilityHub}\\id, location, capacities, status\\+ filterServices()};
-  \node[class] (vehicle) at (10,0) {\textbf{Vehicle}\\id, battery, range, status\\+ checkSuitability()};
-  \node[class] (reservation) at (0,-3.5) {\textbf{Reservation}\\id, resource, interval, status, tariff\\+ confirm()\\+ cancel()\\+ expireIfUnclaimed(now)};
-  \node[class] (session) at (5,-3.5) {\textbf{ChargingSession}\\id, connector, interval, status\\+ start()\\+ stop()\\+ interrupt()};
-  \node[class] (incident) at (10,-3.5) {\textbf{Incident}\\id, hub, priority, status, outcome\\+ resolve(outcome)};
-  \draw (user.south)--node[left]{creates}(reservation.north);
-  \draw (hub.east)--(vehicle.west);
-  \draw (hub.south)--(session.north);
-  \draw (hub.south east) to[bend right=20] (incident.north west);
-\end{tikzpicture}
-}%
-\caption{Implemented domain class model.}
+\includegraphics[height=0.76\paperwidth,keepaspectratio]{Images/domain-class-model.pdf}
+\caption{Full system domain class model traced to US01--US22 and FR01--FR46.}
 \label{fig:class-model}
 \end{figure}
+\end{landscape}
 
 \footnotesize
-\begin{longtable}{p{4cm}p{4.2cm}p{5.5cm}}
+\begin{longtable}{p{4.2cm}p{4.6cm}p{4.9cm}}
+\caption{Domain class methods and their prototype mappings.}\label{tab:class-methods}\\
 \toprule
-\textbf{Class method} & \textbf{Responsibility} & \textbf{Implementation mapping}\\
+\textbf{Class and method} & \textbf{Responsibility} & \textbf{Prototype mapping}\\
 \midrule
 \endfirsthead
 \toprule\textbf{Class method} & \textbf{Responsibility} & \textbf{Prototype mapping}\\\midrule
 \endhead
-\shortstack[l]{\texttt{User.}\\\texttt{updateProfile()}} & Validate and update editable contact preferences. & Account form submit handler\\
-\shortstack[l]{\texttt{MobilityHub.}\\\texttt{filterServices()}} & Exclude suspended Hubs and restricted services from discovery. & Hub discovery filter\\
-\shortstack[l]{\texttt{Vehicle.}\\\texttt{checkSuitability()}} & Check battery, range, and availability before booking. & Vehicle reservation action\\
-\shortstack[l]{\texttt{Reservation.}\\\texttt{confirm()}} & Confirm a paid reservation. & QR payment confirmation\\
-\shortstack[l]{\texttt{Reservation.}\\\texttt{cancel()}} & Mark an eligible reservation cancelled. & Reservation cancel action\\
-\shortstack[l]{\texttt{Reservation.}\\\texttt{expireIf}\\\texttt{Unclaimed(now)}} & Expire a confirmed vehicle booking after the pickup grace period. & Server expiry handler\\
-\shortstack[l]{\texttt{ChargingSession.}\\\texttt{start()}} & Validate connection and begin a charging session. & Charging-session start action\\
-\shortstack[l]{\texttt{ChargingSession.}\\\texttt{stop()}} & Complete a charging session and calculate its demo charge. & Charging-session stop action\\
-\shortstack[l]{\texttt{ChargingSession.}\\\texttt{interrupt()}} & Record an interrupted session and charger condition. & Charging-session interrupt action\\
-\shortstack[l]{\texttt{Incident.}\\\texttt{resolve(outcome)}} & Validate and save incident classification and outcome. & Operator incident update action\\
+\shortstack[l]{\texttt{User.}\\\texttt{updateProfile()}} & Validate contact preferences. & Account form submit handler\\
+\shortstack[l]{\texttt{MobilityHub.}\\\texttt{filterServices()}} & Filter by Hub and service status. & Hub discovery filter\\
+\shortstack[l]{\texttt{Vehicle.}\\\texttt{checkSuitability()}} & Check battery, range, and availability. & Vehicle reservation action\\
+\shortstack[l]{\texttt{Reservation.}\\\texttt{confirm()}} & Confirm a paid reservation. & Checkout confirmation logic\\
+\shortstack[l]{\texttt{Reservation.}\\\texttt{cancel()}} & Cancel an eligible reservation. & Reservation cancel action\\
+\shortstack[l]{\texttt{Reservation.}\\\texttt{expireIfUnclaimed(now)}} & Expire unclaimed bookings. & Server expiry handler\\
+\shortstack[l]{\texttt{ChargingSession.}\\\texttt{start()}} & Start a charging session. & Charging-session start action\\
+\shortstack[l]{\texttt{ChargingSession.}\\\texttt{stop()}} & End charging and calculate cost. & Charging-session stop action\\
+\shortstack[l]{\texttt{ChargingSession.}\\\texttt{interrupt()}} & Record an interruption and point status. & Charging-session interrupt action\\
+\shortstack[l]{\texttt{Incident.}\\\texttt{resolve(details)}} & Save incident status and outcome. & Operator incident update action\\
+\shortstack[l]{\texttt{VehicleReservation.}\\\texttt{pickUp()}} & Check pickup time and record collection. & Reservation status change in the state API\\
+\shortstack[l]{\texttt{VehicleReservation.}\\\texttt{extend(interval)}} & Add rental time after conflict checks. & Rental extension action and state API\\
+\shortstack[l]{\texttt{VehicleReservation.}\\\texttt{returnVehicle()}} & Check capacity and record return. & Return action and state API\\
+\shortstack[l]{\texttt{Payment.}\\\texttt{confirmDemoPayment()}} & Confirm payment and update stock. & Simulated payment API\\
+\shortstack[l]{\texttt{VehicleTransfer.}\\\texttt{decide(approved)}} & Move inventory on approval. & Operator transfer decision\\
+\shortstack[l]{\texttt{ChargingSchedule.}\\\texttt{allocate()}} & Assign a point for the booked slot. & Shared allocator and Operator schedule\\
+\shortstack[l]{\texttt{ChargingSchedule.}\\\texttt{adjust()}} & Change the point and notify the User. & Change point action and state API\\
+\shortstack[l]{\texttt{SimulationRun.}\\\texttt{execute()}} & Project changes from a Hub snapshot. & Shared simulation and Operator simulation page\\
 \bottomrule
-\caption{Implemented class method responsibilities and their code mappings.}
-\label{tab:class-methods}
 \end{longtable}
 \normalsize
 
@@ -96,19 +90,19 @@ The five sequence diagrams trace the selected MVP workflows through the UI, doma
 \begin{tikzpicture}[>=Stealth,font=\footnotesize]
   \foreach \x/\name in {0/{#1},4/{#2},8/{#3}} {
     \node[draw,rounded corners,align=center,minimum width=3.2cm,minimum height=.65cm] at (\x,0) {\name};
-    \draw[dashed] (\x,-.35)--(\x,-4.2);
+    \draw[dashed] (\x,-.35)--(\x,-6.0);
   }
-  \draw[->] (0,-1)--(4,-1) node[midway,above,align=center,fill=white,text width=3.5cm]{#4};
-  \draw[->] (4,-1.8)--(8,-1.8) node[midway,above,align=center,fill=white,text width=3.5cm]{#5};
-  \draw[->,dashed] (8,-2.6)--(4,-2.6) node[midway,above,align=center,fill=white,text width=3.5cm]{#6};
-  \draw[->,dashed] (4,-3.4)--(0,-3.4) node[midway,above,align=center,fill=white,text width=3.5cm]{#7};
+  \draw[->] (0,-1.35)--(4,-1.35) node[midway,above,align=center,fill=white,text width=3.5cm]{#4};
+  \draw[->] (4,-2.7)--(8,-2.7) node[midway,above,align=center,fill=white,text width=3.5cm]{#5};
+  \draw[->,dashed] (8,-4.05)--(4,-4.05) node[midway,above,align=center,fill=white,text width=3.5cm]{#6};
+  \draw[->,dashed] (4,-5.4)--(0,-5.4) node[midway,above,align=center,fill=white,text width=3.5cm]{#7};
 \end{tikzpicture}
 \caption{#8}\end{figure}}
 
-\SequenceFlow{User}{UI}{Reservation and fleet logic}{Select vehicle, Hubs, and time}{Check range, availability, parking, and conflicts}{Return estimate and eligible options}{Confirm booking; later pick up or return}{Reserve, pick up, and return a shared vehicle}
-\SequenceFlow{User}{Journey UI}{Route and charging logic}{Enter origin, destination, and vehicle}{Estimate distance and battery need}{Return route and feasible charging alternatives}{Review and confirm a charging stop}{Plan a journey with a charging alternative}
+\SequenceFlow{User}{UI}{Reservation and fleet logic}{Select vehicle, Hubs, and time}{Check range, availability, parking, and conflicts}{Return estimate and eligible options}{Confirm booking and later collect or return}{Reserve, pick up, and return a shared vehicle}
+\SequenceFlow{User}{Journey UI}{Route and Hub logic}{Confirm A and B}{Select A-prime and B-prime and request road geometry}{Return route, range, and Hub suggestions}{Continue to Find a Vehicle}{Plan a journey with a pickup Hub and a return Hub}
 \SequenceFlow{User}{Booking UI}{Resource validation}{Choose parking or charging interval}{Check capacity, compatibility, and overlap}{Return feasible slot or conflict}{Confirm the resource reservation}{Reserve private parking or a charging session}
-\SequenceFlow{User}{Incident UI}{Incident and notification logic}{Submit incident details and Hub}{Create linked User report and Operator alert}{Return acknowledgement and status}{Operator resolves; notify affected User}{Report and resolve an incident}
+\SequenceFlow{User}{Incident UI}{Incident service}{Submit incident details and Hub}{Create linked User report and Operator alert}{Return acknowledgement and status}{Operator resolves; notify affected User}{Report and resolve an incident}
 \SequenceFlow{Operator}{Operations UI}{Network and transfer logic}{Review Hub status and propose transfer}{Check source stock and target capacity}{Return validation result}{Approve or reject; save decision}{Monitor and coordinate a vehicle transfer}
 \clearpage
 

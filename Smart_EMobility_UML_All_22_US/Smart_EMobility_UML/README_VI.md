@@ -4,11 +4,11 @@ Bộ mã bám theo User Stories, Functional Requirements và Use-case Details (m
 
 ## Có gì trong bộ này?
 
-- 20 sequence diagram và 13 activity diagram bao phủ US01-US22, kèm 1 class diagram cho sáu lớp nghiệp vụ đã triển khai.
+- 20 sequence diagram và 13 activity diagram bao phủ US01-US22, kèm 1 class diagram bao phủ US01-US22 và FR01-FR46; phân biệt lớp đã triển khai, lớp mô hình theo đặc tả và các yêu cầu tùy chọn.
 - `puml/`: 34 mã PlantUML độc lập. Mỗi file có đầy đủ màu, font, nét vẽ; không cần include hay theme bên ngoài.
 - `png/`: 34 ảnh dùng ngay; `svg/`: 34 ảnh vector để phóng lớn.
 - `index.html`: mở bằng trình duyệt để xem hình, mã nguồn, tải SVG/PNG và tìm theo US, FR hoặc mã diagram.
-- `CD01_Domain_Class_Model.puml` mô tả `User`, `MobilityHub`, `Vehicle`, `Reservation`, `ChargingSession`, `Incident` trong `src/shared/domain.js`.
+- `CD01_Domain_Class_Model.puml` mô hình hóa đầy đủ domain cho US01-US22 và FR01-FR46. Nhãn `implemented` chỉ sáu lớp hiện có trong `src/shared/domain.js`; `specified` là khái niệm domain theo đặc tả, không khẳng định đã có lớp JavaScript tương ứng; `optional` đánh dấu các FR tùy chọn.
 - `docs/traceability.csv`: bảng ánh xạ từng US sang FR và file diagram.
 - `docs/all_sources.md`: toàn bộ mã nguồn trong một tài liệu.
 - `Smart_EMobility_Diagram_Atlas.pdf`: atlas sequence/activity; class diagram có riêng ở gallery. Mỗi hình một trang, kích thước trang theo hình; không phải bản dàn trang A4 để nộp nguyên trạng.

@@ -2,22 +2,36 @@
 
 skinparam backgroundColor #FFFFFF
 skinparam defaultFontName DejaVu Sans
-skinparam defaultFontSize 15
+skinparam defaultFontSize 14
 skinparam defaultFontColor #152B42
 skinparam shadowing false
-skinparam roundcorner 12
+skinparam roundcorner 10
 skinparam ArrowColor #234E70
-skinparam ArrowThickness 2
-skinparam LineThickness 2
+skinparam ArrowThickness 1.5
+skinparam LineThickness 1.5
 skinparam TitleFontSize 21
 skinparam TitleFontColor #123B5D
 skinparam class {
  BackgroundColor #EAF3FC
  BorderColor #234E70
- BorderThickness 2
+ BorderThickness 1.5
  FontColor #152B42
  AttributeFontColor #35566F
  MethodFontColor #123B5D
+}
+skinparam class<<implemented>> {
+ BackgroundColor #DDF2E3
+ BorderColor #3A8062
+}
+skinparam class<<optional>> {
+ BackgroundColor #FFF3D6
+ BorderColor #A8791A
+}
+skinparam packageStyle rectangle
+skinparam package {
+ BackgroundColor #F7FAFD
+ BorderColor #8CA8BD
+ FontColor #123B5D
 }
 skinparam note {
  BackgroundColor #FFF4CC
@@ -26,76 +40,295 @@ skinparam note {
 }
 hide circle
 hide empty members
-title CD01 | Implemented Domain Class Model
-caption Six JavaScript domain classes | src/shared/domain.js
+left to right direction
+title CD01 | Full System Domain Class Model
+caption Covers US01-US22 and FR01-FR46 | Green: implemented classes | Orange: optional requirement concepts
 
-class User {
+package "Identity and communication" {
+ abstract class Account {
+  id: string
   name: string
+  email: string
   phone: string
+  role: AccountRole
+  status: AccountStatus
+ }
+ class User <<implemented>> {
   preference: string
   +updateProfile(profile): User
-}
-
-class MobilityHub {
-  name: string
-  location: string
-  status: string
-  service: string
-  +filterServices(criteria): boolean
-}
-
-class Vehicle {
+ }
+ class Operator <<specified>> {
+  operatorCode: string
+ }
+ class Notification <<specified>> {
   id: string
-  hub: string
-  type: string
+  type: NotificationType
+  title: string
+  body: string
+  createdAt: datetime
+  readAt: datetime
+ }
+ class ServiceNotice <<optional>> {
+  id: string
+  title: string
+  body: string
+  status: NoticeStatus
+  publishedAt: datetime
+ }
+}
+
+package "Mobility network" {
+ class MobilityHub <<implemented>> {
+  id: string
+  name: string
+  address: string
+  coordinates: GeoPoint
+  status: HubStatus
+  parkingCapacity: number
+  chargingCapacity: number
+  occupiedParking: number
+  availableVehicles: number
+  +filterServices(criteria): boolean
+ }
+ class HubService <<specified>> {
+  type: ServiceType
+  status: ServiceStatus
+ }
+ class Vehicle <<implemented>> {
+  id: string
+  type: VehicleType
   battery: number
   rangeKm: number
-  status: string
+  status: VehicleStatus
   +checkSuitability(requiredRangeKm): boolean
+ }
+ class ParkingSpace <<specified>> {
+  id: string
+  status: ResourceStatus
+ }
+ class ChargingPoint <<specified>> {
+  id: string
+  connector: string
+  status: ResourceStatus
+ }
 }
 
-class Reservation {
+package "Journey and reservations" {
+ class JourneyPlan <<specified>> {
   id: string
-  hub: string
-  vehicleId: string
-  status: string
-  pickupAt: datetime
-  hours: number
+  origin: GeoPoint
+  destination: GeoPoint
+  departureAt: datetime
+  selectedVehicleType: VehicleType
+ }
+ class RouteOption <<specified>> {
+  distanceKm: number
+  durationMinutes: number
+  energyRequiredKwh: number
+ }
+ class Reservation <<implemented>> {
+  id: string
+  interval: TimeInterval
+  status: ReservationStatus
+  estimatedCost: money
+  createdAt: datetime
   +confirm(): Reservation
   +cancel(): Reservation
   +expireIfUnclaimed(now): boolean
+ }
+ class VehicleReservation <<specified>> {
+  pickupAt: datetime
+  pickupHubId: string
+  returnHubId: string
+  +pickUp(): void
+  +extend(interval): money
+  +returnVehicle(): money
+ }
+ class ParkingReservation <<specified>> {
+  spaceId: string
+ }
+ class ChargingReservation <<specified>> {
+  chargingPointId: string
+  parkingSpaceId: string
+ }
+ class Payment <<specified>> {
+  id: string
+  amount: money
+  method: PaymentMethod
+  status: PaymentStatus
+  paidAt: datetime
+  +confirmDemoPayment(): void
+ }
+ class Tariff <<specified>> {
+  id: string
+  serviceType: ServiceType
+  rate: money
+  unit: string
+  effectiveFrom: date
+  effectiveTo: date
+ }
 }
 
-class ChargingSession {
+package "Operations and analytics" {
+ class Incident <<implemented>> {
   id: string
-  charger: string
-  connector: string
-  status: string
-  chargerStatus: string
+  title: string
+  priority: Priority
+  status: IncidentStatus
+  outcome: string
+  +resolve(details): Incident
+ }
+ class OperationalAlert <<specified>> {
+  id: string
+  type: AlertType
+  severity: Priority
+  message: string
+  status: AlertStatus
+  createdAt: datetime
+ }
+ class VehicleTransfer <<specified>> {
+  id: string
+  vehicleCount: number
+  status: TransferStatus
+  proposedAt: datetime
+  decidedAt: datetime
+  +decide(approved): void
+ }
+ class ChargingSchedule <<specified>> {
+  id: string
+  period: TimeInterval
+  status: ScheduleStatus
+  +allocate(): void
+  +adjust(): void
+ }
+ class ChargingAssignment <<specified>> {
+  interval: TimeInterval
+  priority: number
+  batteryAtPlanning: number
+  usageDeadline: datetime
+ }
+ class ChargingSession <<implemented>> {
+  id: string
+  interval: TimeInterval
+  status: SessionStatus
   startedAt: datetime
   +start(now): ChargingSession
   +stop(now): ChargingSession
   +interrupt(chargerStatus): ChargingSession
+ }
+ class UsageStatistics <<specified>> {
+  period: TimeInterval
+  vehicleTrips: number
+  parkingUsage: number
+  chargingUsage: number
+ }
+ class DemandEstimate <<optional>> {
+  period: TimeInterval
+  estimatedDemand: number
+  generatedAt: datetime
+ }
 }
 
-class Incident {
+package "What-if simulation" {
+ class SimulationRun <<specified>> {
   id: string
-  hub: string
-  title: string
-  priority: string
-  status: string
-  outcome: string
-  +resolve(details): Incident
+  scope: string
+  period: TimeInterval
+  status: SimulationStatus
+  createdAt: datetime
+  +execute(): SimulationResult
+ }
+ class NetworkSnapshot <<specified>> {
+  id: string
+  capturedAt: datetime
+  version: string
+ }
+ class Scenario <<specified>> {
+  id: string
+  type: ScenarioType
+  parameters: Map
+ }
+ class SimulationResult <<specified>> {
+  id: string
+  baselineMetrics: Map
+  projectedMetrics: Map
+  recommendations: List
+  completedAt: datetime
+ }
 }
 
-User "1" -- "0..*" Reservation : creates
-Reservation "0..*" --> "1" Vehicle : reserves
-MobilityHub "1" o-- "0..*" Vehicle : operates
-MobilityHub "1" -- "0..*" ChargingSession : hosts
-MobilityHub "1" -- "0..*" Incident : tracks
+Account <|-- User
+Account <|-- Operator
+User "1" -- "0..*" Reservation : owns
+User "1" -- "0..*" Incident : reports
+User "1" -- "0..*" JourneyPlan : plans
+Account "1" -- "0..*" Notification : receives
+Operator "0..1" -- "0..*" Incident : handles
+Operator "1" -- "0..*" ServiceNotice : authors
+Operator "1" -- "0..*" Tariff : configures
+ServiceNotice "0..*" -- "0..*" User : targets
+ServiceNotice "0..*" -- "0..*" MobilityHub : targets
+ServiceNotice "0..1" --> "0..*" Notification : generates
+Notification "0..*" --> "0..1" Reservation : about
+Notification "0..*" --> "0..1" Incident : about
+
+MobilityHub "1" *-- "1..*" HubService : offers
+HubService "0..*" --> "0..*" Reservation : affects
+MobilityHub "1" *-- "0..*" Vehicle : hosts
+MobilityHub "1" *-- "0..*" ParkingSpace : contains
+MobilityHub "1" *-- "0..*" ChargingPoint : contains
+JourneyPlan "1" *-- "1..*" RouteOption : offers
+RouteOption "0..*" --> "0..*" MobilityHub : charging stops
+
+Reservation <|-- VehicleReservation
+Reservation <|-- ParkingReservation
+Reservation <|-- ChargingReservation
+Reservation "0..*" --> "1" Tariff : priced by
+Reservation "1" *-- "0..1" Payment : payment
+VehicleReservation "0..*" --> "1" Vehicle : reserves
+VehicleReservation "0..*" --> "1" MobilityHub : pickup at
+VehicleReservation "0..*" --> "1" MobilityHub : return at
+ParkingReservation "0..*" --> "1" ParkingSpace : reserves
+ParkingReservation "0..*" --> "1" Vehicle : for
+ChargingReservation "0..*" --> "1" ChargingPoint : reserves
+ChargingReservation "0..*" --> "1" ParkingSpace : reserves
+ChargingReservation "0..*" --> "1" Vehicle : for
+
+Incident "0..*" --> "0..1" MobilityHub : affects
+Incident "0..*" --> "0..1" Vehicle : affects
+Incident "0..*" --> "0..1" ChargingPoint : affects
+OperationalAlert "0..*" --> "0..1" MobilityHub : concerns
+OperationalAlert "0..*" --> "0..1" Vehicle : concerns
+OperationalAlert "0..*" --> "0..1" ChargingPoint : concerns
+VehicleTransfer "0..*" --> "1" MobilityHub : source
+VehicleTransfer "0..*" --> "1" MobilityHub : destination
+VehicleTransfer "0..*" -- "1..*" Vehicle : moves
+VehicleTransfer "0..*" --> "0..1" Operator : decided by
+ChargingSchedule "1" *-- "0..*" ChargingAssignment : contains
+ChargingAssignment "0..*" --> "1" Vehicle : schedules
+ChargingAssignment "0..*" --> "1" ChargingPoint : uses
+ChargingAssignment "0..*" --> "0..1" Reservation : fulfills
+ChargingSession "0..*" --> "1" ChargingPoint : uses
+ChargingSession "0..*" --> "1" Vehicle : charges
+ChargingSession "0..*" --> "0..1" ChargingReservation : fulfills
+UsageStatistics "0..*" --> "1" MobilityHub : summarizes
+DemandEstimate "0..*" --> "1" MobilityHub : estimates
+DemandEstimate "0..*" --> "1" UsageStatistics : based on
+
+SimulationRun "0..*" --> "1" NetworkSnapshot : reads immutable baseline
+SimulationRun "1" *-- "1..*" Scenario : evaluates
+SimulationRun "1" *-- "1..*" SimulationResult : stores isolated results
+Scenario "0..*" --> "1" MobilityHub : scope
+SimulationResult "0..*" --> "1" Scenario : evaluates
 
 note bottom
-  Domain instances wrap plain JSON records at action boundaries.
-  Only data fields are persisted; methods remain in the JavaScript classes.
+  The model covers all functional requirement areas: accounts and permissions (FR01-FR03),
+  discovery and journeys (FR04-FR08), reservations, simulated payment and pricing (FR09-FR28),
+  monitoring and operational alerts, incidents, statistics, Hub services, transfers, charging operations and notices
+  (FR29-FR43), and isolated What-if scenarios (FR44-FR46).
+  <<implemented>> marks JavaScript classes in src/shared/domain.js. Other classes are
+  specification-level domain concepts, not claims that matching JavaScript classes exist.
+  <<optional>> marks classes for optional FR34 and FR43. VehicleReservation.extend() and
+  configurable Tariff effective dates represent optional FR20-FR21 and FR37-FR38.
 end note
 @enduml

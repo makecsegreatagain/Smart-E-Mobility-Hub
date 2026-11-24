@@ -12,7 +12,9 @@
 - `references/`: assignment/specification PDFs.
 - `archive/`: original source ZIP.
 
-## Run the UI with the local backend
+## Run the UI locally
+
+Use Node.js 22 with npm. The demo Hub catalog is loaded automatically.
 
 ```bash
 OPERATOR_EMAILS=operator@example.com npm start
@@ -22,9 +24,9 @@ Open http://127.0.0.1:3000, create the listed operator account, then create user
 
 ## Demo walkthrough
 
-1. Create/sign in to a User account, open **Find a vehicle**, choose **Reserve**, and confirm the booking.
-2. Open **My reservations** to demonstrate pickup, return, cancellation, and the 15-minute unclaimed-booking expiry.
-3. Sign in to the configured Operator account; report hub resource counts, review incidents, then run a **What-if simulation**.
+1. In a User tab, open **Plan a journey**, confirm A and B, then continue to **Find a vehicle**. The booking uses the proposed pickup and return Hubs. Complete the simulated payment within five minutes.
+2. Use **My reservations** to demonstrate pickup, return, cancellation, and the 15-minute pickup grace period. Use **Reserve parking** and **Charging** to create additional bookings.
+3. In an Operator tab, check **Usage statistics** and **Smart charging schedule**. Assign a charging point and verify the User receives the update. Review incidents and run a **What-if simulation**.
 
 Address lookup uses OpenStreetMap Nominatim; route geometry uses OSRM. Hub locations and reported inventory are operator-entered demo data. Reservations and costs are simulated; inventory changes and bookings persist across accounts.
 

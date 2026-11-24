@@ -109,12 +109,13 @@
     return hubs.filter(hub => new MobilityHub(hub).filterServices({ query, service }));
   }
 
-  function demoVehicles(hubs = demoHubs) {
+  function demoVehicles(hubs = demoHubs, locations = {}) {
     // shortcut: show six anonymous sample units per Hub; use paginated fleet storage when real inventory is connected.
     return hubs.flatMap((hub, hubIndex) => Array.from({ length: Math.min(6, Math.max(0, Math.trunc(Number(hub.vehicles) || 0))) }, (_, index) => {
       const type = index % 3 === 0 ? 'Pedal-assist electric bicycle' : 'Electric motorcycle';
       const battery = 35 + ((hubIndex * 17 + index * 19) % 66);
-      return { id: `${hub.name}-vehicle-${String(index + 1).padStart(3, '0')}`, hub: hub.name, type, battery, rangeKm: Math.round(battery / 100 * (type === 'Electric motorcycle' ? 90 : 60)) };
+      const id = `${hub.name}-vehicle-${String(index + 1).padStart(3, '0')}`;
+      return { id, hub: locations[id] || hub.name, type, battery, rangeKm: Math.round(battery / 100 * (type === 'Electric motorcycle' ? 90 : 60)) };
     }));
   }
 
@@ -155,15 +156,25 @@
   }
 
   function minutes(time) {
+    if (time.includes('T')) return Date.parse(time) / 60_000;
     const [hours, mins] = time.split(':').map(Number);
     return hours * 60 + mins;
   }
 
+  function chargingPoints(hubs, settings) {
+    return hubs.flatMap(({ name, chargers }) => {
+      const hub = settings[name];
+      if (!hub?.resourceReported || hub.status === 'Suspended' || hub.service === 'Restrict charging') return [];
+      return Object.entries(hub.chargerTypes || {}).flatMap(([connector, count]) =>
+        Array.from({ length: Math.min(Number(count) || 0, Number(chargers) || 0) }, (_, index) => ({ hub: name, connector, id: `${name} · ${connector} #${index + 1}` })));
+    });
+  }
+
   function allocateChargingSlots(requests, chargers, occupied = []) {
     const taken = [...occupied];
-    const ordered = [...requests].sort((a, b) => a.battery - b.battery || String(a.next || '').localeCompare(String(b.next || '')));
+    const ordered = [...requests].sort((a, b) => (a.battery ?? 101) - (b.battery ?? 101) || String(a.next || '').localeCompare(String(b.next || '')));
     return ordered.flatMap(request => {
-      const charger = chargers.find(point => point.connector === request.connector && !taken.some(slot => slot.charger === point.id && minutes(request.start) < minutes(slot.end) && minutes(request.end) > minutes(slot.start)));
+      const charger = chargers.find(point => point.connector === request.connector && (!request.hub || point.hub === request.hub) && !taken.some(slot => slot.charger === point.id && minutes(request.start) < minutes(slot.end) && minutes(request.end) > minutes(slot.start)));
       if (!charger) return [];
       taken.push({ charger: charger.id, start: request.start, end: request.end });
       return [{ ...request, charger: charger.id }];
@@ -294,7 +305,7 @@
     return { baselineVehicles, projectedVehicles: vehicles, baselineBookings, projectedBookings, baselineCapacity: Math.round(baselineCapacity), projectedCapacity: Math.round(capacity), baselineUtilization, projectedUtilization, projectedAvailableChargers: chargers, recommendation };
   }
 
-  const api = { User, MobilityHub, Vehicle, Reservation, ChargingSession, Incident, demoHubs, demoVehicles, mergeHubs, filterHubs, campusHubs, isCampusPoint, noticesForUser, operationalNotifications, reservationChargeLabel, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
+  const api = { User, MobilityHub, Vehicle, Reservation, ChargingSession, Incident, demoHubs, demoVehicles, mergeHubs, filterHubs, campusHubs, isCampusPoint, noticesForUser, operationalNotifications, reservationChargeLabel, chargingPoints, allocateChargingSlots, estimateRoute, summarizeReservations, findChargingSlot, expireReservations, transitionChargingSession, simulateScenario, simulateDemandScenario };
   if (typeof module !== 'undefined') module.exports = api;
   root.MobilityDomain = api;
 })(globalThis);
