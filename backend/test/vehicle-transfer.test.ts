@@ -176,6 +176,46 @@ describe("Operator vehicle transfer lifecycle", () => {
     expect(await prisma.vehicleTransfer.count()).toBe(1);
   });
 
+  it("validates a manual proposal against roles, confirmation, unique vehicles, and live destination capacity", async () => {
+    const payload = { sourceHubId: "origin", destinationHubId: "destination", count: 1, vehicleIds: ["moving"],
+      plannedAt: period(10).toISOString(), confirmed: true };
+    const manual = `${transferRoot}/manual`;
+    await request(app).get(manual).expect(401);
+    await jsonPost(app, manual, user, payload).expect(403);
+    await request(app).post(manual).set("Cookie", operator).send(payload).expect(403);
+    const options = (await request(app).get(manual).set("Cookie", operator).expect(200)).body.data;
+    expect(options.find(({ id }: { id: string }) => id === "origin").vehicles.map(({ id }: { id: string }) => id)).toEqual(["reserve", "moving"]);
+    await jsonPost(app, manual, operator, { ...payload, confirmed: false }).expect(400);
+    await jsonPost(app, manual, operator, { ...payload, destinationHubId: "origin" }).expect(400);
+    await jsonPost(app, manual, operator, { ...payload, count: 2, vehicleIds: ["moving", "moving"] }).expect(400);
+    await jsonPost(app, manual, operator, { ...payload, plannedAt: "2026-02-30T07:00:00+07:00" }).expect(400);
+    await jsonPost(app, manual, operator, { ...payload, vehicleIds: ["using"] }).expect(409);
+    const capacity = await jsonPost(app, manual, operator, { ...payload, count: 2, vehicleIds: ["reserve", "moving"] }).expect(409);
+    expect(capacity.body.error.code).toBe("TRANSFER_DESTINATION_FULL");
+    expect(await prisma.vehicleTransfer.count()).toBe(0);
+  });
+
+  it("audits a planned operational transfer and moves the vehicle only after a confirmed completion", async () => {
+    const plannedAt = period(4).toISOString();
+    const payload = { sourceHubId: "origin", destinationHubId: "destination", count: 1, vehicleIds: ["moving"], plannedAt, confirmed: true };
+    const manual = `${transferRoot}/manual`;
+    const { body } = await jsonPost(app, manual, operator, payload).expect(201);
+    const [proposal] = body.data;
+    expect(proposal).toMatchObject({ status: "PROPOSED", plannedAt, destinationBay: null, history: [{ operator: { id: "ops" } }] });
+    await jsonPost(app, manual, operator, payload).expect(409);
+    await mutate(proposal.id, "approve", 1).expect(200);
+    const early = await mutate(proposal.id, "start", 2).expect(409);
+    expect(early.body.error.code).toBe("TRANSFER_TOO_EARLY");
+    expect(await prisma.vehicle.findUniqueOrThrow({ where: { id: "moving" } })).toMatchObject({ hubId: "origin", parkingBayId: "origin-bay" });
+    await prisma.vehicleTransfer.update({ where: { id: proposal.id }, data: { plannedAt: period(-1) } });
+    await mutate(proposal.id, "start", 2, { cookie: peerOperator }).expect(200);
+    await mutate(proposal.id, "complete", 3).expect(400);
+    expect(await prisma.vehicle.findUniqueOrThrow({ where: { id: "moving" } })).toMatchObject({ hubId: "origin", parkingBayId: "origin-bay" });
+    const complete = await mutate(proposal.id, "complete", 3, { confirmed: true }).expect(200);
+    expect(complete.body.data.history.map(({ operator }: { operator: { id: string } }) => operator.id)).toEqual(["ops", "ops", "ops2", "ops"]);
+    expect(await prisma.vehicle.findUniqueOrThrow({ where: { id: "moving" } })).toMatchObject({ hubId: "destination", parkingBayId: "arrival-bay" });
+  });
+
   it("rechecks future rental commitments and newly full destinations", async () => {
     const proposal = await suggested();
     await prisma.booking.create({

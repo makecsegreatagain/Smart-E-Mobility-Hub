@@ -47,7 +47,7 @@ export interface SimulationOptions {
 export interface SimulationSnapshot {
   id: string
   capturedAt: string
-  expiresAt: string
+  staleAt: string
   hubs: SimulationHub[]
   vehicleSupply: { hubId: string; vehicleType: VehicleType; total: number; available: number }[]
   counts: { hubs: number; vehicles: number; parkingBays: number; chargers: number; bookingCommitments: number; facilityCommitments: number; transfers: number }

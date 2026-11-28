@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api'
 import { useAuth } from '../auth'
 import { formatBookingTime } from '../booking-time'
@@ -17,14 +17,27 @@ import {
   applySimulationPreset, readSimulationDraft, simulationDraft, SimulationForm, SimulationPresets, type PresetId, type SimulationDraft,
 } from './simulation-controls'
 import { SimulationModelNotes, SimulationReport } from './simulation-report'
+import { ScenarioWorkspace } from './ScenarioWorkspace'
 import { SupportLoadState } from './support-ui'
 import './simulation.css'
 
 export default function OperatorSimulation() {
+  const [query] = useSearchParams()
+  const compare = query.get('view') === 'compare'
+  return <>
+    <OperatorHeading title="Mô phỏng What-if" description="Chụp hiện trạng, điều chỉnh nhu cầu và phát lại kết quả theo thời gian." />
+    <OperatorNav current="simulation" />
+    <nav className="scenario-mode" aria-label="Chế độ mô phỏng">
+      <Link className="text-link" to="/operator/simulation" aria-current={compare ? undefined : 'page'}>Kịch bản và phát lại</Link>
+      <Link className="text-link" to="/operator/simulation?view=compare" aria-current={compare ? 'page' : undefined}>So sánh nguồn lực</Link>
+    </nav>
+    {compare ? <ComparisonView /> : <ScenarioWorkspace />}
+  </>
+}
+
+function ComparisonView() {
   const options = useApiData<SimulationOptions>(`${simulationApi}/config`)
   return <>
-    <OperatorHeading title="Mô phỏng What-if" description="Thử thay đổi nguồn lực hoặc nhu cầu và so sánh với điều kiện nền trên cùng snapshot." />
-    <OperatorNav current="simulation" />
     <SupportLoadState result={options} loading="Đang tải phạm vi mô phỏng…" error="Chưa tải được tham số mô phỏng." />
     {options.status === 'success' && (options.data.hubs.length
       ? <SimulationWorkspace options={options.data} />
@@ -32,14 +45,14 @@ export default function OperatorSimulation() {
   </>
 }
 
-function useSnapshotExpiry(snapshot: SimulationSnapshot | null) {
-  const [expiredId, setExpiredId] = useState('')
+function useSnapshotAge(snapshot: SimulationSnapshot | null) {
+  const [staleId, setStaleId] = useState('')
   useEffect(() => {
     if (!snapshot) return
-    const timer = window.setTimeout(() => setExpiredId(snapshot.id), Math.max(0, Date.parse(snapshot.expiresAt) - Date.now()))
+    const timer = window.setTimeout(() => setStaleId(snapshot.id), Math.max(0, Date.parse(snapshot.staleAt) - Date.now()))
     return () => window.clearTimeout(timer)
   }, [snapshot])
-  return snapshot?.id === expiredId
+  return snapshot?.id === staleId
 }
 
 function SimulationWorkspace({ options }: { options: SimulationOptions }) {
@@ -51,15 +64,15 @@ function SimulationWorkspace({ options }: { options: SimulationOptions }) {
   const [error, setError] = useState('')
   const [validation, setValidation] = useState<SimulationValidation | null>(null)
   const [comparison, setComparison] = useState<{ result: SimulationResult; inputDraft: SimulationDraft } | null>(null)
-  const expired = useSnapshotExpiry(snapshot)
+  const stale = useSnapshotAge(snapshot)
   const hubs = snapshot?.hubs ?? options.hubs
-  const ready = snapshot !== null && !expired
+  const ready = snapshot !== null
 
   function handleError(error: unknown, fallback: string) {
     if (error instanceof ApiError) {
       if (error.status === 401) { expireSession(); return }
       if (error.status === 403) { navigate('/unauthorized', { replace: true }); return }
-      if (error.code === 'SIMULATION_SNAPSHOT_NOT_FOUND' || error.code === 'SIMULATION_SNAPSHOT_EXPIRED') setSnapshot(null)
+      if (error.code === 'SIMULATION_SNAPSHOT_NOT_FOUND') setSnapshot(null)
     }
     setError(serviceError(error, fallback))
   }
@@ -81,7 +94,7 @@ function SimulationWorkspace({ options }: { options: SimulationOptions }) {
   }
 
   async function execute(action: 'validate' | 'run') {
-    if (pending || !snapshot || expired) return
+    if (pending || !snapshot) return
     setError('')
     setValidation(null)
     let scenario
@@ -122,7 +135,7 @@ function SimulationWorkspace({ options }: { options: SimulationOptions }) {
     <p className="simulation-scope-note"><Icon name="check" size={17} /> Snapshot chỉ đọc. Kết quả và khuyến nghị nằm trong phiên mô phỏng.</p>
     <SimulationPresets apply={apply} disabled={pending !== null} />
     <div className="simulation-workspace page-section">
-      <SnapshotPanel snapshot={snapshot} expired={expired} busy={pending !== null} capturing={pending === 'capture'}
+      <SnapshotPanel snapshot={snapshot} stale={stale} busy={pending !== null} capturing={pending === 'capture'}
         capture={() => { void capture() }} maxEvents={options.limits.maxEvents} />
       <div className="simulation-config-stack">
         <SimulationForm draft={draft} set={edit} options={options} hubs={hubs} vehicleSupply={snapshot?.vehicleSupply}
@@ -143,8 +156,8 @@ function SimulationWorkspace({ options }: { options: SimulationOptions }) {
   </>
 }
 
-function SnapshotPanel({ snapshot, expired, busy, capturing, capture, maxEvents }: {
-  snapshot: SimulationSnapshot | null; expired: boolean; busy: boolean; capturing: boolean; capture: () => void; maxEvents: number
+function SnapshotPanel({ snapshot, stale, busy, capturing, capture, maxEvents }: {
+  snapshot: SimulationSnapshot | null; stale: boolean; busy: boolean; capturing: boolean; capture: () => void; maxEvents: number
 }) {
   return <aside className="rental-panel operator-panel simulation-snapshot" aria-labelledby="simulation-snapshot">
     <h2 id="simulation-snapshot">Snapshot vận hành</h2>
@@ -156,9 +169,9 @@ function SnapshotPanel({ snapshot, expired, busy, capturing, capture, maxEvents 
     {snapshot ? <>
       <dl className="simulation-snapshot-times">
         <div><dt>Thời điểm chụp</dt><dd><time dateTime={snapshot.capturedAt}>{formatBookingTime(snapshot.capturedAt)}</time></dd></div>
-        <div><dt>Giữ đến</dt><dd><time dateTime={snapshot.expiresAt}>{formatBookingTime(snapshot.expiresAt)}</time></dd></div>
+        <div><dt>Mốc dữ liệu cũ</dt><dd><time dateTime={snapshot.staleAt}>{formatBookingTime(snapshot.staleAt)}</time></dd></div>
       </dl>
-      {expired ? <p className="account-feedback simulation-stale" role="status">Snapshot đã hết hạn. Chụp lại để chạy kịch bản.</p>
+      {stale ? <p className="account-feedback simulation-stale" role="status">Snapshot đã hơn 30 phút và vẫn dùng được cho mô phỏng.</p>
         : <p className="simulation-snapshot-status" role="status"><Icon name="check" size={15} /> Snapshot sẵn sàng</p>}
       <dl className="simulation-snapshot-counts" aria-label="Tài nguyên và cam kết trong snapshot">
         <div><dt>Hub</dt><dd>{snapshot.counts.hubs}</dd></div>

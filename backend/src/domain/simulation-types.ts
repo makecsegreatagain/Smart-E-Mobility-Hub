@@ -18,6 +18,7 @@ export interface SimulationHub {
 
 export interface SimulationVehicle {
   id: string;
+  code?: string;
   hubId: string;
   type: VehicleType;
   status: VehicleStatus;
@@ -85,7 +86,15 @@ export interface SimulationSnapshot {
   chargers: SimulationCharger[];
   bookings: SimulationBooking[];
   reservations: SimulationReservation[];
-  transfers: { vehicleId: string; destinationBayId: string | null }[];
+  transfers: {
+    id?: string;
+    vehicleId: string;
+    destinationBayId: string | null;
+    sourceHubId?: string;
+    destinationHubId?: string;
+    status?: "APPROVED" | "IN_PROGRESS";
+    startedAt?: number;
+  }[];
   history: SimulationHistoryTrip[];
 }
 
@@ -131,6 +140,78 @@ export interface DemandEvent {
   pickupHubId: string;
   returnHubId: string;
   vehicleType: VehicleType;
+  durationMinutes?: number;
+  source?: "GENERATED" | "MANUAL";
+}
+
+export interface ScenarioDemand extends DemandEvent {
+  durationMinutes: number;
+  source: "GENERATED" | "MANUAL";
+}
+
+export interface ScenarioTransfer {
+  id: string;
+  vehicleId: string;
+  pickupHubId: string;
+  returnHubId: string;
+  at: number;
+  durationMinutes: number;
+}
+
+export interface SimulationHubResources {
+  hubId: string;
+  totalVehicles: number;
+  availableVehicles: number;
+  reservedVehicles: number;
+  parkingOccupied: number;
+  parkingCapacity: number;
+  chargingOccupied: number;
+  chargingCapacity: number;
+}
+
+export interface SimulationTransit {
+  id: string;
+  vehicleId: string;
+  pickupHubId: string;
+  returnHubId: string;
+  departedAt: number;
+  arrivesAt: number | null;
+  kind: "TRIP" | "TRANSFER";
+}
+
+export type SimulationEventType = "TRIP_REQUEST" | "TRIP_DEPARTURE" | "TRIP_ARRIVAL" | "VEHICLE_UNAVAILABLE"
+  | "NO_AVAILABLE_VEHICLE" | "NO_PARKING_CAPACITY" | "CHARGER_CAPACITY_CONFLICT"
+  | "TRANSFER_DEPARTURE" | "TRANSFER_ARRIVAL" | "FACILITY_START" | "FACILITY_END" | "SIMULATION_END";
+
+export interface SimulationEvent {
+  sequence: number;
+  at: number;
+  type: SimulationEventType;
+  severity: "INFO" | "WARNING";
+  result: "RECORDED" | "REJECTED" | "WAITING";
+  description: string;
+  hubId?: string;
+  demandId?: string;
+  vehicleId?: string;
+  vehicleType?: VehicleType;
+  pickupHubId?: string;
+  returnHubId?: string;
+  resources: SimulationHubResources[];
+  departure?: SimulationTransit;
+  arrivalVehicleId?: string;
+}
+
+export type SimulationEventEntry = Omit<SimulationEvent, "sequence" | "resources">;
+
+export interface SimulationPlayback {
+  initial: { hubs: SimulationHubResources[]; inTransit: SimulationTransit[] };
+  events: SimulationEvent[];
+  final: {
+    hubs: SimulationHubResources[];
+    inTransit: SimulationTransit[];
+    eligibleVehicles: { id: string; hubId: string; vehicleType: VehicleType; batteryLevel: number }[];
+    freeParking: { hubId: string; count: number }[];
+  };
 }
 
 export type MobilityShortage = "SERVICE_UNAVAILABLE" | "NO_VEHICLE" | "LOW_BATTERY" | "NO_PARKING";
@@ -165,6 +246,8 @@ export interface ChargingResult {
     peakWatts: number;
     hubMaxWatts: number;
   }[];
+  conflicts?: { at: number; hubId: string; reservationId: string; reason: string; partial: boolean }[];
+  poweredReservations?: string[];
 }
 
 export class SimulationInfeasibleError extends Error {}

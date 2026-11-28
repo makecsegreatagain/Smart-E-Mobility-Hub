@@ -72,6 +72,9 @@ npm run db:setup
 | `GET /api/operator/notices/:id`, `PATCH /api/operator/notices/:id`, `POST /api/operator/notices/:id/{publish,withdraw}` | Chi tiết, chỉnh sửa, công bố và thu hồi |
 | `GET /api/operator/simulation/config`, `POST /api/operator/simulation/snapshots`, `GET /api/operator/simulation/snapshots/:id` | Tham số, chụp snapshot trong RAM và đọc tóm tắt của Operator hiện tại |
 | `POST /api/operator/simulation/validate`, `POST /api/operator/simulation/run` | Kiểm tra và chạy so sánh với `{snapshotId, scenario}` |
+| `GET /api/operator/simulation/snapshots/latest`, `DELETE /api/operator/simulation/snapshots/:id` | Mở lại snapshot mới nhất hoặc xóa snapshot của Operator hiện tại |
+| `POST /api/operator/simulation/snapshots/:id/draft`, `POST /api/operator/simulation/snapshots/:id/run` | Sinh bản nháp nhu cầu và chạy danh sách đã chỉnh để lấy nhật ký phát lại |
+| `GET /api/operator/transfers/manual`, `POST /api/operator/transfers/manual` | Xem lựa chọn điều chuyển thật và xác nhận tạo đề xuất có lịch |
 | `GET /api/bookings` và `GET /api/bookings/:id` | Danh sách và chi tiết lượt đặt của User hiện tại |
 | `POST /api/bookings/preview` | Kiểm tra lựa chọn, cửa sổ nhận xe và báo giá mô phỏng |
 | `POST /api/bookings` | Xác nhận báo giá bằng `expectedTariffCode` và `expectedAmountVnd`, yêu cầu `Idempotency-Key` |
@@ -191,15 +194,12 @@ Hộp thư ghi thông báo cùng transaction khi xác nhận hoặc hủy đặt
 
 ### Thử What-if Simulation
 
-1. Đăng nhập Operator, mở **Mô phỏng What-if** và chụp snapshot. Kỳ dự báo bắt đầu tại thời điểm chụp, với độ dài 1–48 giờ. Dùng cùng snapshot và seed để so sánh các phương án. Snapshot lưu trong RAM tối đa 30 phút hoặc đến khi phiên bị thay thế trong bộ nhớ giới hạn.
-2. Chọn preset **Tăng nguồn xe**, **Giờ cao điểm**, **Di chuyển chậm** hoặc **Đổi công suất sạc**, sau đó kiểm tra và chạy. Các preset chỉ điền đầu vào. Đặt kỳ 24 giờ trở lên để demo khoảng cao điểm 07:00–09:00 ở bất kỳ thời điểm chụp nào. Với preset sạc, tạo trước một lượt đặt sạc hợp lệ trong kỳ tại Hub được chọn để nhìn thấy thay đổi năng lượng. Xe giả định cần chỗ tiếp nhận ở Hub được chọn.
-3. So sánh các KPI toàn mạng và từng Hub, xem biến động theo thời gian và đọc khuyến nghị. Chọn một Hub sẽ giới hạn **nơi xuất phát của nhu cầu mới**. Các đích đến và tài nguyên liên Hub vẫn nằm trong snapshot để tính chuyến đi nhất quán. Phần nguồn xe hiển thị số xe thực tế theo Hub và loại, số xe sẵn sàng trước khi xét pin theo tuyến, và mức thay đổi giả định.
+1. Đăng nhập Operator, mở `/operator/simulation` và chọn **Chụp snapshot**. Bản nháp 60 phút xuất hiện tự động. Dữ liệu đã chụp chuyển sang cảnh báo cũ sau 30 phút.
+2. Chọn một lượt tự sinh để chỉnh giờ hoặc thời lượng. Có thể thêm/xóa nhu cầu và thêm điều chuyển giả định. Nhấn **Chạy mô phỏng** để xem nhật ký và phát lại.
+3. Chọn **Chỉ hiện sự cố** rồi bấm một sự kiện để tua đến đúng thời điểm. Xem kết quả từng Hub và mở form điều chuyển thật từ khuyến nghị nếu phù hợp.
+4. Để tạo sự cố và nhìn thấy khuyến nghị trên dữ liệu SQLite mới, sinh lại với cường độ tùy chỉnh `0`. Thêm sáu lượt xe đạp điện cùng giờ từ **Đại học Kinh tế – Luật** đến **Ga Metro ĐHQG**, mỗi lượt 10 phút. Hub nguồn khởi tạo với năm xe đạp điện. Nếu thử cấu hình xe, chỗ đỗ, giờ cao điểm hoặc công suất sạc bằng preset, dùng tab **So sánh nguồn lực**.
 
-**Nguồn nhu cầu.** Hồ sơ lịch sử dùng ít nhất 8 lượt đặt giữa hai Hub khác nhau trong 28 ngày gần nhất, phân theo Hub xuất phát, giờ Việt Nam, loại xe và điểm trả quan sát được. Khi thiếu mẫu, hệ thống tạo lượt mới theo seed và mức lượt mỗi giờ. Kịch bản nhu cầu giữ cùng các lượt nền rồi bổ sung hoặc lấy bớt sự kiện trong phạm vi chọn. Booking và lịch đỗ/sạc đang giữ được mô hình hóa riêng khỏi số lượt phát sinh.
-
-**Thuật toán.** Engine duyệt sự kiện theo thời gian, giữ xe và chỗ trả khi nhận lượt, cập nhật vị trí sau hành trình. Thời gian chạy là `Haversine km / tốc độ hiệu dụng km/h`. Tiêu hao pin theo phần trăm là `quãng đường / tầm hoạt động đầy pin × 100`, cộng dự phòng 10 điểm phần trăm khi kiểm tra đủ pin. Giá trị mẫu là 18/25 km/h và 30/60 km cho xe đạp/xe máy điện. Cam kết đủ thông tin dự kiến diễn ra trong khung đã đặt. Lượt thuê đã quá hạn và chỗ đang chiếm dụng chưa có giờ rời tiếp tục giữ tài nguyên. Phần sạc dùng lịch thật có, giữ phân bổ của phiên đang sạc và chạy bộ lập lịch công suất trên bản sao.
-
-**Chỉ số và giới hạn.** Lượt được phục vụ là lượt có thể bắt đầu và giữ chỗ trả. Tỷ lệ phục vụ dùng tổng nhu cầu làm mẫu số. Sử dụng xe/chỗ đỗ dùng thời gian đang dùng chia tổng thời gian đội xe/sức chứa trong mô hình. Sạc dùng thời gian cấp điện chia thời gian của thiết bị còn khả dụng hoặc đang dùng, và báo năng lượng kWh từ tích công suất và thời gian. Breakdown theo nơi xuất phát thể hiện nhu cầu. Nút thắt được gắn nơi thiếu tài nguyên, ví dụ chỗ đỗ ở Hub trả. Khi mẫu số bằng 0, API trả `null`. Các delta hiển thị chênh lệch tuyệt đối, tương đối và điểm phần trăm cho tỷ lệ. Khoảng cách đường chim bay, tương quan sạc–pin xe thuê, thời tiết và nhu cầu đỗ/sạc độc lập là các giới hạn được nêu trên màn hình. Tất cả thay đổi được áp dụng trong bộ nhớ riêng của lần mô phỏng.
+Quy tắc xử lý sự kiện, giữ chỗ và điều chuyển có trong [Quy trình What-if](docs/architecture/what-if-workflow.md). Tọa độ và tài nguyên seed được ghi ở [Danh mục mười Hub ĐHQG-HCM](docs/architecture/vnu-hub-locations.md).
 
 ## Hướng dẫn bản demo trước đây
 

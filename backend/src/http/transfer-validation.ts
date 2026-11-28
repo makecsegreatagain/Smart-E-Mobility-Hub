@@ -1,7 +1,7 @@
 import { TransferStatus } from "@prisma/client";
 import { defaultVehicleReserve } from "../domain/vehicle-redistribution.js";
-import type { TransferAction, TransferUpdate } from "../services/transfer-service.js";
-import { reservationFields } from "./booking-validation.js";
+import type { ManualTransfer, TransferAction, TransferUpdate } from "../services/transfer-service.js";
+import { parseReservationTime, parseResourceId, reservationFields } from "./booking-validation.js";
 import { HttpError } from "./errors.js";
 
 function invalid(message: string): never {
@@ -23,6 +23,18 @@ export function parseDistributionQuery(query: unknown) {
 
 export function parseSuggestionRequest(body: unknown) {
   return reserve(reservationFields(body, ["reserve"], "Cấu hình đề xuất điều chuyển không hợp lệ.").reserve);
+}
+
+export function parseManualTransfer(body: unknown): ManualTransfer {
+  const { sourceHubId, destinationHubId, count, vehicleIds, plannedAt, confirmed } = reservationFields(body,
+    ["sourceHubId", "destinationHubId", "count", "vehicleIds", "plannedAt", "confirmed"], "Dữ liệu điều chuyển thật không hợp lệ.");
+  if (confirmed !== true) throw new HttpError(400, "TRANSFER_CONFIRMATION_REQUIRED", "Hãy xác nhận tạo đề xuất điều chuyển thật.");
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 15
+    || !Array.isArray(vehicleIds) || vehicleIds.length !== count) return invalid("Chọn đúng số xe cần chuyển, từ 1 đến 15 xe.");
+  const vehicles = vehicleIds.map((id) => parseResourceId(id, "Mã xe"));
+  if (new Set(vehicles).size !== vehicles.length) return invalid("Mỗi xe chỉ được chọn một lần.");
+  return { sourceHubId: parseResourceId(sourceHubId, "Hub nguồn"), destinationHubId: parseResourceId(destinationHubId, "Hub đích"),
+    vehicleIds: vehicles, plannedAt: parseReservationTime(plannedAt, "Thời điểm điều chuyển") };
 }
 
 export function parseTransferFilter(query: unknown) {

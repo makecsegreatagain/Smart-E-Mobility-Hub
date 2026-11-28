@@ -18,6 +18,7 @@ export interface Transfer {
   reason: string
   priority: number
   distanceKm: number
+  plannedAt: string | null
   vehicle: Pick<Vehicle, 'id' | 'code' | 'type' | 'batteryLevel' | 'status'> & { hubId: string }
   sourceHub: TransferHub
   destinationHub: TransferHub
@@ -41,6 +42,14 @@ export function generateTransfers(reserve: number) {
 }
 export function changeTransfer(id: string, action: TransferAction, input: { expectedVersion: number; confirmed?: boolean; note?: string }) {
   return requestData<Transfer>(`/operator/transfers/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: input })
+}
+
+export type ManualTransferHub = TransferHub & {
+  freeArrivalBays: number; vehicles: Pick<Vehicle, 'id' | 'code' | 'type' | 'batteryLevel'>[]
+}
+
+export function createManualTransfer(input: { sourceHubId: string; destinationHubId: string; count: number; vehicleIds: string[]; plannedAt: string; confirmed: boolean }) {
+  return requestData<Transfer[]>('/operator/transfers/manual', { method: 'POST', body: input })
 }
 
 export type SessionStatus = 'CHARGING' | 'COMPLETED' | 'INTERRUPTED'

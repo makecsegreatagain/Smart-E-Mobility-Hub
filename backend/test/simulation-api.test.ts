@@ -10,6 +10,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createApp } from "../src/app.js";
 import { hashPassword } from "../src/domain/password.js";
 import { metricDifference } from "../src/domain/simulation-comparison.js";
+import { lastEventAt, replayThrough } from "../../frontend/src/scenario-playback.js";
+import type { ScenarioDraft, ScenarioResult } from "../../frontend/src/scenario-api.js";
 
 const csrf = { "X-CSRF-Protection": "1" };
 const base = "/api/operator/simulation";
@@ -34,6 +36,18 @@ function run(snapshotId: string, scenario: object, cookie = operator, endpoint: 
 async function takeSnapshot() {
   return (await capture().expect(201)).body.data;
 }
+
+function scenarioPost(id: string, action: "draft" | "run", body: object, cookie = operator) {
+  return request(app).post(`${base}/snapshots/${id}/${action}`).set(csrf).set("Cookie", cookie).send(body);
+}
+
+async function draftOf(id: string, settings = {}): Promise<ScenarioDraft> {
+  return (await scenarioPost(id, "draft", settings).expect(200)).body.data;
+}
+
+const demand = (at: number, id: string, overrides = {}) => ({
+  id, at, pickupHubId: "origin", returnHubId: "destination", vehicleType: bike, durationMinutes: 4, source: "MANUAL", ...overrides,
+});
 
 async function databaseDigest() {
   return prisma.$transaction(async (database) => {
@@ -100,17 +114,22 @@ afterAll(async () => {
 });
 
 describe("Operator What-if API", () => {
-  it("expires a snapshot at the exact expiry boundary", async () => {
+  it("keeps an owned snapshot after 30 minutes and removes it only on replacement or deletion", async () => {
     const snapshot = await takeSnapshot();
     try {
-      vi.spyOn(Date, "now").mockReturnValue(Date.parse(snapshot.expiresAt) - 1);
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse(snapshot.staleAt) + 1);
       await request(app).get(`${base}/snapshots/${snapshot.id}`).set("Cookie", operator).expect(200);
-      vi.spyOn(Date, "now").mockReturnValue(Date.parse(snapshot.expiresAt));
-      await run(snapshot.id, {}, operator, "validate").expect(404);
-      await run(snapshot.id, {}).expect(404);
+      const draft = await draftOf(snapshot.id);
+      await scenarioPost(snapshot.id, "run", { settings: draft.settings, demands: [] }).expect(200);
     } finally {
       vi.restoreAllMocks();
     }
+    const next = await takeSnapshot();
+    await request(app).get(`${base}/snapshots/${snapshot.id}`).set("Cookie", operator).expect(404);
+    expect((await request(app).get(`${base}/snapshots/latest`).set("Cookie", operator).expect(200)).body.data.id).toBe(next.id);
+    await request(app).delete(`${base}/snapshots/${next.id}`).set(csrf).set("Cookie", secondOperator).expect(404);
+    await request(app).delete(`${base}/snapshots/${next.id}`).set(csrf).set("Cookie", operator).expect(204);
+    expect((await request(app).get(`${base}/snapshots/latest`).set("Cookie", operator).expect(200)).body.data).toBeNull();
   });
 
   it("protects configuration, snapshot ownership, CSRF, validation, and execution", async () => {
@@ -125,6 +144,135 @@ describe("Operator What-if API", () => {
     await request(app).get(`${base}/snapshots/${snapshot.id}`).set("Cookie", secondOperator).expect(404);
     await run(snapshot.id, {}, user).expect(403);
     await run(snapshot.id, {}, secondOperator).expect(404);
+    await scenarioPost(snapshot.id, "draft", {}, secondOperator).expect(404);
+    await scenarioPost(snapshot.id, "run", {}, user).expect(403);
+  });
+
+  it("generates an editable 60-minute draft deterministically, with read-only confirmed bookings and no run or database writes", async () => {
+    await prisma.booking.create({ data: {
+      id: "fixed-booking", userId: "member", vehicleId: "ev", pickupHubId: "origin", returnHubId: "destination",
+      returnBayId: "arrival", startsAt: time(20), endsAt: time(48), pickupExpiresAt: time(30),
+      idempotencyKey: "fixed", requestFingerprint: "fixture",
+    } });
+    const before = await databaseDigest();
+    const snapshot = await takeSnapshot();
+    const draft = await draftOf(snapshot.id);
+    expect(draft.settings).toMatchObject({ horizonMinutes: 60, intensity: "NORMAL", seed: 2026 });
+    expect(draft.existing).toMatchObject([{ id: "fixed-booking", pickupHubId: "origin", returnHubId: "destination", source: "EXISTING_BOOKING", status: "CONFIRMED" }]);
+    expect(draft).not.toHaveProperty("events");
+    expect(draft.demands).toHaveLength(4);
+    expect(draft.demands.every((row) => row.source === "GENERATED" && row.pickupHubId !== row.returnHubId)).toBe(true);
+    expect(await draftOf(snapshot.id)).toEqual(draft);
+    expect((await draftOf(snapshot.id, { seed: 4 })).demands).not.toEqual(draft.demands);
+    expect((await draftOf(snapshot.id, { horizonMinutes: 120, intensity: "HIGH" })).demands).toHaveLength(24);
+    expect(await databaseDigest()).toEqual(before);
+  });
+
+  it("executes the frozen edited list, replays exact departures and arrivals, and leaves SQLite intact", async () => {
+    await prisma.vehicle.update({ where: { id: "ev" }, data: { parkingBayId: "source-1" } });
+    await prisma.parkingBay.update({ where: { id: "source-1" }, data: { status: "OCCUPIED" } });
+    const snapshot = await takeSnapshot();
+    const draft = await draftOf(snapshot.id);
+    const { startsAt, endsAt } = draft.period;
+    const edit = demand(startsAt + 60_000, draft.demands[0].id, { durationMinutes: 9, source: "GENERATED" });
+    const simultaneous = demand(edit.at, "manual-a");
+    const late = demand(endsAt - 60_000, "manual-late", { pickupHubId: "destination", returnHubId: "origin", vehicleType: "ELECTRIC_MOTORCYCLE", durationMinutes: 8 });
+    const payload = { settings: draft.settings, demands: [edit, simultaneous, late] };
+    const before = await databaseDigest();
+    const result: ScenarioResult = (await scenarioPost(snapshot.id, "run", payload).expect(200)).body.data;
+    expect(result.snapshotId).toBe(snapshot.id);
+    expect(result.totals).toMatchObject({ demands: 3, generated: 1, manual: 2, successful: 1, rejected: 1, inTransit: 1, incidents: 1 });
+    expect(result.events.every((event, index) => event.sequence === index && event.at >= (result.events[index - 1]?.at ?? startsAt))).toBe(true);
+    expect(result.events.filter(({ type }) => type === "TRIP_REQUEST").map(({ demandId }) => demandId)).toEqual([edit.id, simultaneous.id, late.id]);
+    expect(result.events.at(-1)?.type).toBe("SIMULATION_END");
+    const leaving = result.events.find(({ type }) => type === "TRIP_DEPARTURE")!;
+    const arriving = result.events.find(({ type }) => type === "TRIP_ARRIVAL")!;
+    expect(arriving.at - leaving.at).toBe(9 * 60_000);
+    expect(replayThrough(result, leaving.sequence).hubs).toContainEqual(expect.objectContaining({ hubId: "origin", availableVehicles: 0, parkingOccupied: 0 }));
+    expect(replayThrough(result, lastEventAt(result.events, arriving.at)).hubs).toContainEqual(expect.objectContaining({ hubId: "destination", availableVehicles: 2, parkingOccupied: 1 }));
+    for (const event of result.events) {
+      const frame = replayThrough(result, event.sequence);
+      expect(frame.hubs.reduce((sum, hub) => sum + hub.totalVehicles, frame.inTransit.length)).toBe(snapshot.counts.vehicles);
+      expect(new Set(frame.inTransit.map(({ vehicleId }) => vehicleId)).size).toBe(frame.inTransit.length);
+      expect(frame.hubs.every((hub) => hub.availableVehicles >= 0 && hub.parkingOccupied <= hub.parkingCapacity)).toBe(true);
+    }
+    expect(replayThrough(result, -1)).toEqual(result.initial);
+    expect((await scenarioPost(snapshot.id, "run", { ...payload, demands: payload.demands.slice().reverse() }).expect(200)).body.data).toEqual(result);
+    expect((await scenarioPost(snapshot.id, "run", { ...payload, demands: [late] }).expect(200)).body.data.version).not.toBe(result.version);
+    expect(await databaseDigest()).toEqual(before);
+  });
+
+  it.each([
+    ["same Hub", { returnHubId: "origin" }, 422], ["missing Hub", { returnHubId: "unknown" }, 422],
+    ["nonpositive duration", { durationMinutes: 0 }, 400], ["invalid timestamp", { at: "tomorrow" }, 400],
+    ["read-only source", { source: "EXISTING_BOOKING" }, 400],
+  ])("rejects an edited demand with %s", async (_label, patch, responseStatus) => {
+    const snapshot = await takeSnapshot();
+    const { settings, period } = await draftOf(snapshot.id);
+    await scenarioPost(snapshot.id, "run", { settings, demands: [demand(period.startsAt, "manual-1", patch)] }).expect(responseStatus);
+  });
+
+  it("rejects departures at the exclusive horizon and unknown transfer vehicle IDs", async () => {
+    const snapshot = await takeSnapshot();
+    const { settings, period } = await draftOf(snapshot.id, { horizonMinutes: 30 });
+    await scenarioPost(snapshot.id, "run", { settings, demands: [demand(period.endsAt, "end")] }).expect(422);
+    await scenarioPost(snapshot.id, "run", { settings, demands: [], transfers: [{ id: "transfer-1", at: period.startsAt,
+      pickupHubId: "origin", returnHubId: "destination", vehicleId: "missing", durationMinutes: 5 }] }).expect(422);
+  });
+
+  it("logs simulated transfers separately from rental totals and never creates a real transfer", async () => {
+    const snapshot = await takeSnapshot();
+    const { settings, period } = await draftOf(snapshot.id);
+    const before = await databaseDigest();
+    const run: ScenarioResult = (await scenarioPost(snapshot.id, "run", { settings, demands: [], transfers: [{
+      id: "move-test", at: period.startsAt, pickupHubId: "origin", returnHubId: "destination", vehicleId: "ev", durationMinutes: 5,
+    }] }).expect(200)).body.data;
+    expect(run.totals.demands).toBe(0);
+    expect(run.events.map(({ type }) => type)).toEqual(["TRANSFER_DEPARTURE", "TRANSFER_ARRIVAL", "SIMULATION_END"]);
+    expect(replayThrough(run, 0).inTransit).toMatchObject([{ id: "move-test", vehicleId: "ev", kind: "TRANSFER" }]);
+    expect(await databaseDigest()).toEqual(before);
+  });
+
+  it("replays a powered charge as a port and a linked bay, and reports a charger without power separately", async () => {
+    await prisma.hub.update({ where: { id: "destination" }, data: { chargingMaxWatts: 800 } });
+    await prisma.charger.create({ data: { id: "priority-charger", hubId: "destination", parkingBayId: "arrival", code: "C2", vehicleType: bike } });
+    const startsAt = time(3);
+    const endsAt = time(16);
+    await prisma.facilityReservation.createMany({ data: [
+      { id: "a-charge", chargerId: "charger", parkingBayId: "charge-bay" },
+      { id: "b-charge", chargerId: "priority-charger", parkingBayId: "arrival" },
+    ].map((row) => ({ ...row, userId: "member", kind: "CHARGING", vehicleType: bike, hubId: "destination", startsAt, endsAt,
+      idempotencyKey: row.id, requestFingerprint: "fixture" })) });
+    const snapshot = await takeSnapshot();
+    const { settings, period } = await draftOf(snapshot.id);
+    const run: ScenarioResult = (await scenarioPost(snapshot.id, "run", {
+      settings, demands: [demand(startsAt.getTime() + 60_000, "parking-full")],
+    }).expect(200)).body.data;
+    expect(run.events.filter(({ type }) => type === "CHARGER_CAPACITY_CONFLICT")).toMatchObject([
+      { demandId: "a-charge", result: "RECORDED" }, { demandId: "b-charge", result: "REJECTED" },
+    ]);
+    expect(run.events).toContainEqual(expect.objectContaining({ type: "NO_PARKING_CAPACITY", demandId: "parking-full", result: "REJECTED" }));
+    const resources = (at: number) => replayThrough(run, lastEventAt(run.events, at)).hubs.find(({ hubId }) => hubId === "destination");
+    expect(resources(period.startsAt)).toMatchObject({ parkingOccupied: 0, parkingCapacity: 2, chargingOccupied: 0, chargingCapacity: 2 });
+    expect(resources(startsAt.getTime())).toMatchObject({ parkingOccupied: 1, chargingOccupied: 1 });
+    expect(resources(endsAt.getTime())).toMatchObject({ parkingOccupied: 0, chargingOccupied: 0 });
+  });
+
+  it("recommends only feasible vehicles after shortage events and respects a held arrival bay", async () => {
+    await prisma.vehicle.create({ data: { id: "spare", hubId: "destination", code: "M-2", type: "ELECTRIC_MOTORCYCLE", batteryLevel: 92 } });
+    await prisma.vehicle.create({ data: { id: "held", hubId: "destination", code: "M-3", type: "ELECTRIC_MOTORCYCLE", batteryLevel: 99 } });
+    await prisma.booking.create({ data: { id: "future", userId: "member", vehicleId: "held", pickupHubId: "destination", returnHubId: "origin",
+      returnBayId: "source-2", startsAt: time(70), endsAt: time(90), pickupExpiresAt: time(75), idempotencyKey: "future", requestFingerprint: "future" } });
+    const snapshot = await takeSnapshot();
+    const { settings, period } = await draftOf(snapshot.id);
+    const demandRows = [1, 4].map((minute) => demand(period.startsAt + minute * 60_000, `shortage-${minute}`, { vehicleType: "ELECTRIC_MOTORCYCLE" }));
+    const run: ScenarioResult = (await scenarioPost(snapshot.id, "run", { settings, demands: demandRows }).expect(200)).body.data;
+    expect(run.recommendations.items).toMatchObject([{ sourceHubId: "destination", destinationHubId: "origin", vehicleIds: ["motor"],
+      departAt: period.endsAt, availableAfter: 1 }]);
+    await prisma.parkingBay.update({ where: { id: "source-1" }, data: { status: "UNAVAILABLE" } });
+    const closed = await takeSnapshot();
+    const changed = (await scenarioPost(closed.id, "run", { settings, demands: [demand(Date.parse(closed.capturedAt), "new-shortage", { vehicleType: "ELECTRIC_MOTORCYCLE" })] }).expect(200)).body.data;
+    expect(changed.recommendations).toMatchObject({ items: [], emptyReason: expect.stringContaining("chỗ đỗ") });
   });
 
   it("generates positive and changed demand from one seeded snapshot and returns a reproducible run", async () => {

@@ -2,7 +2,7 @@ import type { RequestHandler } from "express";
 import { currentAccount } from "../http/account-middleware.js";
 import { parseResourceId } from "../http/booking-validation.js";
 import {
-  parseDistributionQuery, parseSuggestionRequest, parseTransferAction, parseTransferFilter, parseTransferUpdate,
+  parseDistributionQuery, parseManualTransfer, parseSuggestionRequest, parseTransferAction, parseTransferFilter, parseTransferUpdate,
 } from "../http/transfer-validation.js";
 import type { TransferService } from "../services/transfer-service.js";
 
@@ -19,6 +19,12 @@ export function createTransferController(service: TransferService) {
   const generate: RequestHandler = async (request, response) => {
     response.json({ data: await service.generate(parseSuggestionRequest(request.body), currentAccount(response).id) });
   };
+  const manualOptions: RequestHandler = async (_request, response) => {
+    response.json({ data: await service.manualOptions() });
+  };
+  const manual: RequestHandler = async (request, response) => {
+    response.status(201).json({ data: await service.createManual(parseManualTransfer(request.body), currentAccount(response).id) });
+  };
   const update: RequestHandler = async (request, response) => {
     response.json({
       data: await service.update(
@@ -27,5 +33,5 @@ export function createTransferController(service: TransferService) {
       ),
     });
   };
-  return { list, get, distribution, generate, update };
+  return { list, get, distribution, generate, manualOptions, manual, update };
 }

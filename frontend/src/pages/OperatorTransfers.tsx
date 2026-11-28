@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../api'
 import { useAuth } from '../auth'
 import { formatBookingTime } from '../booking-time'
@@ -12,6 +12,7 @@ import { isExpiredSession, serviceError } from './facility-ui'
 import { OperatorNav } from './OperatorNav'
 import { numberFormat, OperatorHeading, SnapshotTime } from './operator-ui'
 import { knownOption, SupportLoadState } from './support-ui'
+import { ManualTransferForm } from './ManualTransferForm'
 import './operations.css'
 
 const MobilityMap = lazy(() => import('../components/MobilityMap'))
@@ -27,8 +28,8 @@ const statuses: Record<TransferStatus, { label: string; tone: string }> = {
 const actionLabels: Record<TransferAction, { label: string; confirmation: string }> = {
   approve: { label: 'Chấp thuận', confirmation: 'Giữ xe và chỗ đỗ đích cho đề xuất này.' },
   reject: { label: 'Từ chối', confirmation: 'Ghi nhận từ chối đề xuất.' },
-  start: { label: 'Bắt đầu điều chuyển', confirmation: 'Ghi nhận xe đang được điều chuyển mô phỏng.' },
-  complete: { label: 'Hoàn tất điều chuyển', confirmation: 'Xác nhận mô phỏng xe đã đến Hub đích và vào đúng chỗ đỗ. Thao tác cập nhật vị trí xe.' },
+  start: { label: 'Bắt đầu điều chuyển', confirmation: 'Ghi nhận xe đã rời Hub nguồn và đang được điều chuyển.' },
+  complete: { label: 'Hoàn tất điều chuyển', confirmation: 'Xác nhận xe đã vào đúng chỗ đỗ tại Hub đích để cập nhật vị trí trong hệ thống.' },
   cancel: { label: 'Hủy điều chuyển', confirmation: 'Trả lại các tài nguyên đang giữ. Với lượt đang vận chuyển, chỉ xác nhận nếu xe vẫn ở Hub nguồn.' },
 }
 
@@ -39,6 +40,10 @@ function TransferBadge({ status }: { status: TransferStatus }) {
 
 export function OperatorTransfers() {
   const { expireSession } = useAuth()
+  const [query] = useSearchParams()
+  const sourceId = query.get('sourceId') ?? ''
+  const destinationId = query.get('destinationId') ?? ''
+  const [showManual, setShowManual] = useState(Boolean(sourceId || destinationId || query.has('manual')))
   const [reserve, setReserve] = useState('1')
   const [basis, setBasis] = useState(1)
   const [status, setStatus] = useState<TransferStatus | ''>('')
@@ -91,6 +96,13 @@ export function OperatorTransfers() {
   return <>
     <OperatorHeading title="Điều chuyển phương tiện" description="Xem phân bố xe, cân đối nhu cầu đã ghi nhận và duyệt từng lượt điều chuyển." />
     <OperatorNav current="transfers" />
+    <div className="operator-actions page-section">
+      <button type="button" className="button button-secondary" aria-expanded={showManual} onClick={() => setShowManual(!showManual)}>
+        {showManual ? 'Thu gọn form điều chuyển thật' : 'Tạo đề xuất điều chuyển thật'}
+      </button>
+    </div>
+    {showManual && <ManualTransferForm key={`${sourceId}:${destinationId}`} sourceId={sourceId} destinationId={destinationId}
+      onCreated={() => { setStatus('PROPOSED'); transfers.retry(); distribution.retry() }} />}
     <form className="operator-filters operations-filter" onSubmit={refresh} noValidate>
       <label>Dự trữ mỗi loại xe tại Hub
         <input name="reserve" type="number" min="0" max="20" step="1" value={reserve} onChange={(event) => setReserve(event.target.value)} disabled={pending} />
@@ -129,7 +141,8 @@ export function OperatorTransfers() {
       {transfers.status === 'success' && (transfers.data.length ? <ul className="support-list" aria-label="Lượt điều chuyển">
         {transfers.data.map((transfer) => <li key={transfer.id} className="rental-panel support-item operations-card">
           <div className="rental-card-heading"><h3>{transfer.sourceHub.name} → {transfer.destinationHub.name}</h3><TransferBadge status={transfer.status} /></div>
-          <p className="support-list-meta">{transfer.vehicle.code} · {vehicleTypeLabels[transfer.vehicle.type]} · Ưu tiên {transfer.priority}</p>
+          <p className="support-list-meta">{transfer.vehicle.code} · {vehicleTypeLabels[transfer.vehicle.type]}
+            {transfer.plannedAt ? ` · Lịch ${formatBookingTime(transfer.plannedAt)}` : ` · Ưu tiên ${transfer.priority}`}</p>
           <p className="support-summary">{transfer.reason}</p>
           <Link className="text-link" to={`${transferBase}/${encodeURIComponent(transfer.id)}`}>Xem điều chuyển <Icon name="arrow" size={16} /></Link>
         </li>)}
@@ -195,6 +208,7 @@ function TransferDetailContent({ id }: { id: string }) {
             <div><dt>Loại xe</dt><dd>{vehicleTypeLabels[transfer.vehicle.type]}</dd></div>
             <div><dt>Pin đã ghi</dt><dd>{transfer.vehicle.batteryLevel}%</dd></div>
             <div><dt>Chỗ đỗ đích</dt><dd>{transfer.destinationBay?.code ?? 'Chưa giữ chỗ'}</dd></div>
+            {transfer.plannedAt && <div><dt>Giờ điều chuyển</dt><dd>{formatBookingTime(transfer.plannedAt)}</dd></div>}
             <div><dt>Khoảng cách đường chim bay</dt><dd>{numberFormat.format(transfer.distanceKm)} km</dd></div>
             <div><dt>Mức ưu tiên</dt><dd>{transfer.priority}</dd></div>
             <div><dt>Mã điều chuyển</dt><dd>{transfer.id}</dd></div>
@@ -207,7 +221,9 @@ function TransferDetailContent({ id }: { id: string }) {
         </section>
         <aside className="rental-panel operator-panel">
           <h2>Quản lý điều chuyển</h2>
-          <p className="operator-note">Xác nhận hoàn tất để ghi nhận vị trí mới của xe trong quy trình mô phỏng.</p>
+          <p className="operator-note">Vị trí xe chỉ được cập nhật khi xác nhận hoàn tất.</p>
+          {transfer.status === 'APPROVED' && !transfer.actions.start && <p className="operator-note">Chưa đến giờ đã lên lịch.
+            {' '}<button type="button" className="text-link" onClick={result.retry}>Kiểm tra lại</button></p>}
           {action && transfer.actions[action] ? <div className="operator-affected">
             <h3>{actionLabels[action].label}</h3><p>{actionLabels[action].confirmation}</p>
             <div className="rental-form"><label>Ghi chú<textarea name="note" value={note} rows={2} maxLength={500} disabled={pending} onChange={(event) => setNote(event.target.value)} /></label></div>

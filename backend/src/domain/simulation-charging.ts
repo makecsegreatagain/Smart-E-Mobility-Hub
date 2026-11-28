@@ -133,8 +133,10 @@ export function validateChargingChanges(snapshot: SimulationSnapshot, scenario: 
   }
 }
 
-export function simulateCharging(snapshot: SimulationSnapshot, scenario: SimulationScenario, period: SimulationPeriod): ChargingResult {
+export function simulateCharging(snapshot: SimulationSnapshot, scenario: SimulationScenario, period: SimulationPeriod, capture = false): ChargingResult {
   const changes = changesByHub(snapshot, scenario);
+  const conflicts: NonNullable<ChargingResult["conflicts"]> = [];
+  const poweredReservations = new Set<string>();
   const hubs = snapshot.hubs.map((hub) => {
     const limits = chargingLimits(snapshot, hub, period, changes.get(hub.id));
     const { hubMaxWatts, immutable, byId } = limits;
@@ -143,9 +145,16 @@ export function simulateCharging(snapshot: SimulationSnapshot, scenario: Simulat
     if (!plan.feasible) return notFeasible(hub);
     const poweredMs = plan.allocations.reduce((total, allocation) => total + allocation.endsAt - allocation.startsAt, 0);
     const energyByRequest = new Map<string, number>();
+    const allocationsByRequest = new Map<string, PowerAllocation[]>();
     for (const allocation of plan.allocations) {
       const previous = energyByRequest.get(allocation.reservationId) ?? 0;
       energyByRequest.set(allocation.reservationId, previous + allocation.powerWatts * (allocation.endsAt - allocation.startsAt));
+      if (capture) {
+        poweredReservations.add(allocation.reservationId);
+        const owned = allocationsByRequest.get(allocation.reservationId) ?? [];
+        owned.push(allocation);
+        allocationsByRequest.set(allocation.reservationId, owned);
+      }
     }
     let unallocated = 0;
     let limited = 0;
@@ -154,6 +163,19 @@ export function simulateCharging(snapshot: SimulationSnapshot, scenario: Simulat
       const originalPower = byId.get(demand.chargerId)?.maxPowerWatts ?? 0;
       if (energy === 0) unallocated++;
       else if (energy < originalPower * (demand.endsAt - demand.startsAt)) limited++;
+      if (capture && (energy === 0 || energy < originalPower * (demand.endsAt - demand.startsAt))) {
+        let constrainedAt = demand.startsAt;
+        const owned = (allocationsByRequest.get(demand.reservationId) ?? []).sort((a, b) => a.startsAt - b.startsAt);
+        for (const allocation of owned) {
+          if (allocation.startsAt > constrainedAt || allocation.powerWatts < originalPower) break;
+          constrainedAt = Math.max(constrainedAt, allocation.endsAt);
+        }
+        conflicts.push({
+          at: constrainedAt, hubId: hub.id, reservationId: demand.reservationId, partial: energy > 0,
+          reason: demand.blockedReason ?? (energy === 0 ? "Không có công suất sạc cho khung giờ đã đặt."
+            : "Công suất sạc dự kiến thấp hơn giới hạn của bộ sạc trong khung đã đặt."),
+        });
+      }
     }
     return {
       hubId: hub.id,
@@ -168,5 +190,5 @@ export function simulateCharging(snapshot: SimulationSnapshot, scenario: Simulat
       hubMaxWatts,
     };
   });
-  return { hubs };
+  return { hubs, ...(capture ? { conflicts, poweredReservations: [...poweredReservations] } : {}) };
 }

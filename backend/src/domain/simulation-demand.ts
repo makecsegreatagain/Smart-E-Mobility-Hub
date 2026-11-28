@@ -11,7 +11,7 @@ export const maxSimulationDemandEvents = 4096;
 const hourMs = 3_600_000;
 const vietnamOffsetMs = 7 * hourMs;
 
-function random(seed: number, key: string) {
+export function simulationRandom(seed: number, key: string) {
   let state = (seed ^ 2166136261) >>> 0;
   for (let index = 0; index < key.length; index++) {
     state = Math.imul(state ^ key.charCodeAt(index), 16777619);
@@ -30,7 +30,7 @@ function hourStart(at: number) {
 }
 
 function eventTime(seed: number, key: string, startsAt: number, endsAt: number) {
-  return startsAt + Math.floor(random(seed, key) * (endsAt - startsAt));
+  return startsAt + Math.floor(simulationRandom(seed, key) * (endsAt - startsAt));
 }
 
 function eventOrder(first: DemandEvent, second: DemandEvent) {
@@ -82,17 +82,17 @@ function baseEvents(snapshot: SimulationSnapshot, scenario: SimulationScenario, 
         : destinations.length ? scenario.syntheticRequestsPerHour : 0;
       const expected = rate * (endsAt - startsAt) / hourMs;
       const key = `${pickupHubId}:${hour}`;
-      const count = Math.floor(expected) + Number(random(scenario.seed, `${key}:count`) < expected % 1);
+      const count = Math.floor(expected) + Number(simulationRandom(scenario.seed, `${key}:count`) < expected % 1);
       verifyCount(events.length + count);
 
       for (let index = 0; index < count; index++) {
         const id = `base:${key}:${index}`;
-        const routeDraw = random(scenario.seed, `${id}:route`);
+        const routeDraw = simulationRandom(scenario.seed, `${id}:route`);
         const observed = source === "HISTORICAL" ? history[Math.floor(routeDraw * history.length)] : undefined;
         events.push({
           id, pickupHubId,
           returnHubId: observed?.returnHubId ?? destinations[Math.floor(routeDraw * destinations.length)],
-          vehicleType: observed?.vehicleType ?? (random(scenario.seed, `${id}:type`) < 0.5 ? "ELECTRIC_BICYCLE" : "ELECTRIC_MOTORCYCLE"),
+          vehicleType: observed?.vehicleType ?? (simulationRandom(scenario.seed, `${id}:type`) < 0.5 ? "ELECTRIC_BICYCLE" : "ELECTRIC_MOTORCYCLE"),
           at: eventTime(scenario.seed, `${id}:time`, startsAt, endsAt),
         });
       }
@@ -113,7 +113,7 @@ function adjustedEvents(baseline: DemandEvent[], configuration: SimulationScenar
   const change = configuration.demand;
   if (!change || change.percent === 0) return baseline.map((event) => ({ ...event }));
   const eligible = baseline.filter((event) => matchesDemandChange(event, change));
-  const ranked = eligible.map((event) => ({ event, rank: random(configuration.seed, `demand-adjustment:${event.id}`) }))
+  const ranked = eligible.map((event) => ({ event, rank: simulationRandom(configuration.seed, `demand-adjustment:${event.id}`) }))
     .sort((first, second) => first.rank - second.rank || first.event.id.localeCompare(second.event.id));
   const difference = Math.round(eligible.length * (1 + change.percent / 100)) - eligible.length;
   verifyCount(baseline.length + difference);

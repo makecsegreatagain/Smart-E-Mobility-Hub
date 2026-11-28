@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { distanceKm } from "../src/domain/geography.js";
 import { simulateMobility, validateMobilityChanges } from "../src/domain/simulation-mobility.js";
 import { SimulationInfeasibleError, type DemandEvent, type SimulationScenario, type SimulationSnapshot } from "../src/domain/simulation-types.js";
+import { replayThrough } from "../../frontend/src/scenario-playback.js";
 
 const now = Date.parse("2026-11-24T00:00:00Z");
 const minute = 60_000;
@@ -37,6 +38,19 @@ function request(id: string, minutes: number, pickupHubId = "a", returnHubId = "
 }
 
 describe("Discrete-event mobility model", () => {
+  it("processes an arrival before a same-time request and reconstructs both sequence positions", () => {
+    const snapshot = network();
+    const results = simulateMobility(snapshot, baseline, [
+      { ...request("return-now", 5, "b", "a"), durationMinutes: 4 },
+      { ...request("leave-first", 1), durationMinutes: 4 },
+    ], period, { transfers: [] }).playback!;
+    const simultaneous = results.events.filter(({ at }) => at === now + 5 * minute);
+    expect(simultaneous.map(({ type }) => type)).toEqual(["TRIP_ARRIVAL", "TRIP_REQUEST", "TRIP_DEPARTURE"]);
+    expect(replayThrough(results, simultaneous[0].sequence).hubs.find(({ hubId }) => hubId === "b")).toMatchObject({ availableVehicles: 1, parkingOccupied: 1 });
+    expect(replayThrough(results, simultaneous[2].sequence).inTransit).toMatchObject([{ vehicleId: "bike", pickupHubId: "b", returnHubId: "a" }]);
+    expect(replayThrough(results, results.events.length - 1).inTransit).toEqual([]);
+  });
+
   it("isolates state and produces the same metrics for identical inputs", () => {
     const snapshot = network();
     const original = structuredClone(snapshot);

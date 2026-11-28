@@ -55,18 +55,11 @@
 .map-card .state-message { margin-inline: 16px; background: #194939; border-color: #48705e; color: #e4f2e9; }
 .map-card .state-message svg, .map-card .state-message strong { color: inherit; }
 .map-card .state-error { color: #ffdfbd; }
-.hub-map.leaflet-container {
-  margin-inline: 16px;
-  border: 1px solid #6e9f7842;
-  border-radius: 15px;
-  background-color: #194538;
-  background-image: radial-gradient(ellipse at 38% 46%, #69aa7050, transparent 71%), linear-gradient(#80a98e2e 1px, transparent 1px), linear-gradient(90deg, #80a98e2e 1px, transparent 1px);
-  background-size: 100% 100%, 30px 30px, 30px 30px;
-}
-.map-pin { display: grid; place-items: center; border: 2px solid #c3e6ce; border-radius: 50%; background: #2c9266; box-shadow: 0 0 0 6px #9de9ae33; }
-.map-pin::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #f4fff8; }
-.map-pin.map-pin-metro { border-color: #def397; background: #718f37; box-shadow: 0 0 0 6px #c2e27638; }
-.hub-map .leaflet-control-zoom { margin: 0 12px 12px 0; border: 1px solid #4e7966; border-radius: 9px; overflow: hidden; }
+.hub-map { margin-inline: 16px; min-width: 0; }
+.hub-map .mobility-map { height: clamp(230px, 33vw, 360px); border-color: #6e9f7842; }
+.hub-map .mobility-map-status { color: #d7efe2; }
+.hub-map .text-link { color: #a8e4c3; }
+.hub-map .leaflet-control-zoom { border: 1px solid #4e7966; border-radius: 9px; overflow: hidden; }
 .hub-map .leaflet-control-zoom a { color: #f0fbf5; background: #143e31; border-color: #4e7966; }
 .hub-map .leaflet-control-zoom a:hover { background: #246349; }
 .hub-map .leaflet-tooltip { border: 0; border-radius: 7px; padding: 5px 8px; font-family: var(--font-sans); font-weight: 600; }

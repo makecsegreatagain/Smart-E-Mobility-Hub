@@ -13,7 +13,7 @@ const hubFields = {
 } satisfies Prisma.HubSelect;
 const transferFields = {
   id: true, status: true, version: true, reason: true, priority: true, distanceKm: true,
-  createdAt: true, updatedAt: true,
+  createdAt: true, updatedAt: true, plannedAt: true,
   vehicle: { select: { id: true, code: true, type: true, batteryLevel: true, hubId: true, status: true, parkingBayId: true } },
   sourceHub: { select: hubFields },
   destinationHub: { select: hubFields },
@@ -127,9 +127,19 @@ function transferQueries(database: Prisma.TransactionClient) {
         orderBy: [{ code: "asc" }, { id: "asc" }], select: { id: true },
       });
     },
-    createProposal(suggestion: TransferSuggestion, operatorId: string) {
+    manualOptions(now: Date) {
+      return database.hub.findMany({
+        orderBy: { name: "asc" }, select: { ...hubFields, _count: { select: { parkingBays: { where: unheldParkingBay(now) } } },
+          vehicles: {
+            where: { AND: [eligibleForTransfer(now), { transfers: { none: { status: { in: [...activeProposalStatuses] } } } }] },
+            select: { id: true, code: true, type: true, batteryLevel: true }, orderBy: { code: "asc" },
+          },
+        },
+      });
+    },
+    createProposal(suggestion: TransferSuggestion, operatorId: string, plannedAt?: Date) {
       return database.vehicleTransfer.create({
-        data: { ...suggestion, history: { create: { operatorId, version: 1, status: "PROPOSED" } } },
+        data: { ...suggestion, plannedAt, history: { create: { operatorId, version: 1, status: "PROPOSED" } } },
         select: transferFields,
       });
     },

@@ -33,7 +33,7 @@ export function createSimulationRepository(prisma: PrismaClient) {
         checkLimit(hubs.length, maxHubs);
         const [vehicles, bays, chargers, bookings, reservations, transfers, history] = await Promise.all([
           database.vehicle.findMany({ take, select: {
-            id: true, hubId: true, type: true, status: true, batteryLevel: true, parkingBayId: true,
+            id: true, code: true, hubId: true, type: true, status: true, batteryLevel: true, parkingBayId: true,
           }, orderBy }),
           database.parkingBay.findMany({ take, select: { id: true, hubId: true, status: true }, orderBy }),
           database.charger.findMany({ take, select: {
@@ -55,7 +55,10 @@ export function createSimulationRepository(prisma: PrismaClient) {
             },
           }),
           database.vehicleTransfer.findMany({
-            where: liveTransferHold(), take, orderBy, select: { vehicleId: true, destinationBayId: true },
+            where: liveTransferHold(), take, orderBy, select: {
+              id: true, status: true, vehicleId: true, sourceHubId: true, destinationHubId: true, destinationBayId: true,
+              history: { where: { status: "IN_PROGRESS" }, select: { createdAt: true }, take: 1, orderBy: { version: "desc" } },
+            },
           }),
           database.booking.findMany({
             where: { startsAt: { gte: new Date(capturedAt - 28 * dayMs), lt: timestamp }, status: { not: "CANCELLED" } },
@@ -83,7 +86,9 @@ export function createSimulationRepository(prisma: PrismaClient) {
         }
 
         return {
-          capturedAt, hubs, vehicles, bays, chargers, transfers,
+          capturedAt, hubs, vehicles, bays, chargers,
+          transfers: transfers.flatMap(({ status, history, ...transfer }) => status === "APPROVED" || status === "IN_PROGRESS"
+            ? [{ ...transfer, status, startedAt: history[0]?.createdAt.getTime() }] : []),
           bookings: bookings.flatMap(({ status, startsAt, endsAt, pickupExpiresAt, rental, ...booking }) =>
             status === "CONFIRMED" || status === "ACTIVE" ? [{
               ...booking, status, startsAt: startsAt.getTime(), endsAt: endsAt.getTime(), pickupExpiresAt: pickupExpiresAt.getTime(),

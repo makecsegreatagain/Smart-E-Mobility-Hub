@@ -65,7 +65,7 @@ function HubDetails({ hub }: { hub: HubDetail }) {
   return (
     <>
       <header className="page-heading">
-        <p className="eyebrow"><Icon name="pin" size={16} />{hub.kind === 'METRO' ? 'Hub Metro' : 'Hub trường đại học'}</p>
+        <p className="eyebrow"><Icon name="pin" size={16} />{{ METRO: 'Hub Metro', UNIVERSITY: 'Hub trường đại học', DORMITORY: 'Hub ký túc xá' }[hub.kind]}</p>
         <h1>{hub.name}</h1><p>{hub.address}</p>
         {canBook && <Link className="text-link incident-report-link" to={incidentReportLink('HUB', hub.id)}>Báo cáo sự cố tại Hub <Icon name="arrow" size={16} /></Link>}
       </header>

@@ -11,7 +11,7 @@
     "start": "node scripts/run-app.mjs start",
     "build": "npm run db:generate && npm run build --workspace backend && npm run build --workspace frontend",
     "test": "npm run db:generate && npm run test --workspace backend",
-    "test:e2e": "node tests/browser-user-e2e.mjs && node tests/browser-ui-e2e.mjs",
+    "test:e2e": "node tests/browser-user-e2e.mjs && node tests/browser-ui-e2e.mjs && node tests/browser-simulation-e2e.mjs",
     "db:generate": "npm run db:generate --workspace backend",
     "db:migrate": "npm run db:migrate --workspace backend",
     "db:seed": "npm run db:seed --workspace backend",

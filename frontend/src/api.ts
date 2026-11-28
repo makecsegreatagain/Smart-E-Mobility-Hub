@@ -41,7 +41,7 @@ export interface HubSummary extends Point {
   slug: string
   name: string
   address: string
-  kind: 'UNIVERSITY' | 'METRO'
+  kind: 'UNIVERSITY' | 'DORMITORY' | 'METRO'
   rentalStatus: ServiceStatus
   parkingStatus: ServiceStatus
   chargingStatus: ServiceStatus

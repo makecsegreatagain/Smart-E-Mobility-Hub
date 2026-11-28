@@ -1,14 +1,16 @@
 import { distanceKm } from "./geography.js";
 import { acceptsNewCommitment, honorsExistingCommitment } from "./hub-service-availability.js";
 import { assessVehicleDistance, fullChargeRangeKm, rideSpeedKmH } from "./journey.js";
+import { minimumTransferBattery } from "./vehicle-redistribution.js";
 import {
   SimulationInfeasibleError,
-  type DemandEvent, type MobilityResult, type MobilityShortage, type MobilityTotals,
-  type SimulationBay, type SimulationBooking, type SimulationPeriod, type SimulationScenario,
-  type SimulationSnapshot, type SimulationVehicle,
+  type ChargingResult, type DemandEvent, type MobilityResult, type MobilityShortage, type MobilityTotals, type ScenarioTransfer,
+  type SimulationBay, type SimulationBooking, type SimulationEventEntry, type SimulationHubResources, type SimulationPeriod,
+  type SimulationPlayback, type SimulationScenario, type SimulationSnapshot, type SimulationTransit, type SimulationVehicle,
 } from "./simulation-types.js";
 
 const hourMs = 3_600_000;
+const minuteMs = 60_000;
 
 interface VehicleState extends SimulationVehicle {
   bookingIds: Set<string>;
@@ -29,12 +31,14 @@ interface BayState extends SimulationBay {
 
 type Event =
   | { at: number; id: string; kind: "PICKUP" | "COMMITTED_RETURN"; booking: SimulationBooking }
-  | { at: number; id: string; kind: "FACILITY_START" | "FACILITY_END"; bayId: string }
+  | { at: number; id: string; kind: "FACILITY_START" | "FACILITY_END"; bayId: string; chargerId: string | null }
   | { at: number; id: string; kind: "DEMAND"; request: DemandEvent }
-  | { at: number; id: string; kind: "RETURN"; vehicleId: string; destinationBayId: string; consumption: number };
+  | { at: number; id: string; kind: "TRANSFER"; move: ScenarioTransfer }
+  | { at: number; id: string; kind: "CHARGING_CONFLICT"; hubId: string; reason: string; partial: boolean }
+  | { at: number; id: string; kind: "RETURN"; trip: SimulationTransit; destinationBayId: string; consumption: number };
 
 const eventPriority: Record<Event["kind"], number> = {
-  FACILITY_END: 0, COMMITTED_RETURN: 1, RETURN: 1, FACILITY_START: 2, PICKUP: 3, DEMAND: 4,
+  FACILITY_END: 0, COMMITTED_RETURN: 1, RETURN: 2, FACILITY_START: 3, CHARGING_CONFLICT: 4, PICKUP: 5, TRANSFER: 6, DEMAND: 7,
 };
 
 function orderEvents(first: Event, second: Event) {
@@ -56,7 +60,7 @@ function sorted<T extends { id: string }>(rows: readonly T[]) {
   return [...rows].sort((first, second) => first.id.localeCompare(second.id));
 }
 
-function makeState(snapshot: SimulationSnapshot) {
+function makeState(snapshot: SimulationSnapshot, poweredReservations?: Set<string>) {
   const hubs = new Map(sorted(snapshot.hubs).map((hub) => [hub.id, hub]));
   const vehicles = new Map(sorted(snapshot.vehicles).map((vehicle) => [vehicle.id, {
     ...vehicle, bookingIds: new Set<string>(), transferHeld: false, tripId: null,
@@ -67,6 +71,9 @@ function makeState(snapshot: SimulationSnapshot) {
     scenarioRemovable: false,
   } as BayState]));
   const events: Event[] = [];
+  const inTransit = new Map<string, SimulationTransit>();
+  const occupiedChargers = new Map<string, Set<string>>();
+  const state = { hubs, vehicles, bays, events, inTransit, occupiedChargers, chargers: snapshot.chargers };
   for (const vehicle of vehicles.values()) {
     const bay = vehicle.parkingBayId ? bays.get(vehicle.parkingBayId) : undefined;
     if (bay) bay.vehicleId = vehicle.id;
@@ -75,7 +82,10 @@ function makeState(snapshot: SimulationSnapshot) {
     const bay = bays.get(charger.parkingBayId);
     if (!bay) continue;
     bay.chargerLinked = true;
-    if (charger.status === "IN_USE") bay.physicallyBlocked = true;
+    if (charger.status === "IN_USE") {
+      bay.physicallyBlocked = true;
+      occupiedChargers.set(charger.id, new Set(["physical"]));
+    }
   }
   for (const bay of bays.values()) {
     if (bay.status === "OCCUPIED" && !bay.vehicleId) bay.physicallyBlocked = true;
@@ -85,6 +95,14 @@ function makeState(snapshot: SimulationSnapshot) {
     const bay = transfer.destinationBayId ? bays.get(transfer.destinationBayId) : undefined;
     if (vehicle) vehicle.transferHeld = true;
     if (bay) bay.transferHeld = true;
+    if (vehicle && transfer.status === "IN_PROGRESS" && transfer.sourceHubId && transfer.destinationHubId) {
+      const trip: SimulationTransit = {
+        id: transfer.id ?? `transfer-${vehicle.id}`, vehicleId: vehicle.id, kind: "TRANSFER",
+        pickupHubId: transfer.sourceHubId, returnHubId: transfer.destinationHubId,
+        departedAt: transfer.startedAt ?? snapshot.capturedAt, arrivesAt: null,
+      };
+      depart(vehicle, state, trip);
+    }
   }
   for (const booking of sorted(snapshot.bookings)) {
     if (booking.status === "CONFIRMED" && booking.pickupExpiresAt <= snapshot.capturedAt) continue;
@@ -93,8 +111,11 @@ function makeState(snapshot: SimulationSnapshot) {
     if (vehicle) vehicle.bookingIds.add(booking.id);
     if (bay) bay.commitmentIds.add(booking.id);
     if (booking.status === "ACTIVE" && vehicle) {
-      vehicle.tripId = booking.id;
-      vehicle.status = "IN_USE";
+      const departedAt = booking.actualStartAt ?? booking.startsAt;
+      depart(vehicle, state, {
+        id: booking.id, vehicleId: vehicle.id, kind: "TRIP", pickupHubId: booking.pickupHubId,
+        returnHubId: booking.returnHubId, departedAt, arrivesAt: booking.endsAt > snapshot.capturedAt ? booking.endsAt : null,
+      });
     }
     if (booking.endsAt <= snapshot.capturedAt) continue;
     if (booking.status === "CONFIRMED") {
@@ -110,6 +131,7 @@ function makeState(snapshot: SimulationSnapshot) {
     if (!bay) continue;
     if (reservation.status === "CHECKED_IN" || (reservation.session && reservation.session.releasedAt === null)) {
       bay.physicallyBlocked = true;
+      if (reservation.chargerId) occupiedChargers.set(reservation.chargerId, new Set(["physical"]));
       continue;
     }
     if (reservation.status !== "CONFIRMED" || reservation.endsAt <= snapshot.capturedAt
@@ -119,15 +141,17 @@ function makeState(snapshot: SimulationSnapshot) {
     const hub = hubs.get(reservation.hubId);
     const canArrive = hub && honorsExistingCommitment(hub.parkingStatus)
       && (reservation.kind === "PARKING" || honorsExistingCommitment(hub.chargingStatus));
-    if (canArrive && !reservation.session) {
-      events.push({ kind: "FACILITY_START", at: Math.max(snapshot.capturedAt, reservation.startsAt), id: reservation.id, bayId: bay.id });
-      events.push({ kind: "FACILITY_END", at: reservation.endsAt, id: reservation.id, bayId: bay.id });
+    const canCharge = reservation.kind !== "CHARGING" || !poweredReservations || poweredReservations.has(reservation.id);
+    if (canArrive && canCharge && !reservation.session) {
+      const chargerId = reservation.chargerId;
+      events.push({ kind: "FACILITY_START", at: Math.max(snapshot.capturedAt, reservation.startsAt), id: reservation.id, bayId: bay.id, chargerId });
+      events.push({ kind: "FACILITY_END", at: reservation.endsAt, id: reservation.id, bayId: bay.id, chargerId });
     }
   }
   for (const bay of bays.values()) {
     bay.scenarioRemovable = vacant(bay, snapshot.capturedAt) && !bay.chargerLinked;
   }
-  return { hubs, vehicles, bays, events };
+  return state;
 }
 
 type State = ReturnType<typeof makeState>;
@@ -142,10 +166,11 @@ function vacateBay(vehicle: VehicleState, state: State) {
   vehicle.parkingBayId = null;
 }
 
-function depart(vehicle: VehicleState, state: State, tripId: string) {
+function depart(vehicle: VehicleState, state: State, trip: SimulationTransit) {
   vacateBay(vehicle, state);
-  vehicle.tripId = tripId;
+  vehicle.tripId = trip.id;
   vehicle.status = "IN_USE";
+  state.inTransit.set(vehicle.id, trip);
 }
 
 function arrive(vehicle: VehicleState, bay: BayState, consumption: number) {
@@ -161,6 +186,46 @@ function arrive(vehicle: VehicleState, bay: BayState, consumption: number) {
 function canLeaveSource(vehicle: VehicleState, state: State) {
   const bay = vehicle.parkingBayId ? state.bays.get(vehicle.parkingBayId) : undefined;
   return !bay || (bay.status !== "UNAVAILABLE" && !bay.physicallyBlocked && bay.anticipatedOccupancy === 0);
+}
+
+function occupied(bay: BayState) {
+  return bay.status === "OCCUPIED" || Boolean(bay.vehicleId) || bay.physicallyBlocked || bay.anticipatedOccupancy > 0;
+}
+
+function resourceView(state: State, hubIds: Iterable<string> = state.hubs.keys()) {
+  const rows = new Map<string, SimulationHubResources>();
+  for (const hubId of hubIds) rows.set(hubId, {
+    hubId, availableVehicles: 0, totalVehicles: 0, reservedVehicles: 0,
+    parkingOccupied: 0, parkingCapacity: 0, chargingOccupied: 0, chargingCapacity: 0,
+  });
+  if (!rows.size) return [];
+  for (const vehicle of state.vehicles.values()) {
+    const row = rows.get(vehicle.hubId);
+    if (!row || state.inTransit.has(vehicle.id)) continue;
+    row.totalVehicles++;
+    if (vehicle.status === "RESERVED" || vehicle.bookingIds.size || vehicle.transferHeld) row.reservedVehicles++;
+    if (acceptsNewCommitment(state.hubs.get(row.hubId)!.rentalStatus) && dispatchable(vehicle) && canLeaveSource(vehicle, state)) {
+      row.availableVehicles++;
+    }
+  }
+  for (const bay of state.bays.values()) {
+    const row = rows.get(bay.hubId);
+    if (!row) continue;
+    row.parkingCapacity++;
+    if (occupied(bay)) row.parkingOccupied++;
+  }
+  for (const charger of state.chargers) {
+    const row = rows.get(charger.hubId);
+    if (!row) continue;
+    row.chargingCapacity++;
+    if (state.occupiedChargers.get(charger.id)?.size) row.chargingOccupied++;
+  }
+  return [...rows.values()];
+}
+
+export function snapshotResources(snapshot: SimulationSnapshot): SimulationPlayback["initial"] {
+  const state = makeState(snapshot);
+  return { hubs: resourceView(state), inTransit: [...state.inTransit.values()] };
 }
 
 export function describeVehicleSupply(snapshot: SimulationSnapshot, vehicleTypes: readonly SimulationVehicle["type"][]) {
@@ -180,8 +245,8 @@ export function describeVehicleSupply(snapshot: SimulationSnapshot, vehicleTypes
   }));
 }
 
-function changesFor(snapshot: SimulationSnapshot, scenario: SimulationScenario) {
-  const state = makeState(snapshot);
+function changesFor(snapshot: SimulationSnapshot, scenario: SimulationScenario, poweredReservations?: Set<string>) {
+  const state = makeState(snapshot, poweredReservations);
   const knownHub = (hubId: string) => {
     const hub = state.hubs.get(hubId);
     if (!hub) throw new SimulationInfeasibleError("Hub không có trong ảnh chụp.");
@@ -275,9 +340,15 @@ export function simulateMobility(
   scenario: SimulationScenario,
   demand: DemandEvent[],
   period: SimulationPeriod,
-): MobilityResult {
-  const state = changesFor(snapshot, scenario);
+  capture?: { transfers: ScenarioTransfer[]; chargingConflicts?: NonNullable<ChargingResult["conflicts"]>; poweredReservations?: string[] },
+): MobilityResult & { playback?: SimulationPlayback } {
+  const state = changesFor(snapshot, scenario, capture?.poweredReservations && new Set(capture.poweredReservations));
   const { hubs, vehicles, bays, events } = state;
+  const initial = capture && { hubs: resourceView(state), inTransit: [...state.inTransit.values()] };
+  const recorded: SimulationPlayback["events"] = [];
+  function emit(event: SimulationEventEntry, changed: string[] = []) {
+    if (capture) recorded.push({ ...event, sequence: recorded.length, resources: resourceView(state, changed) });
+  }
   const network = totals();
   const byHub = new Map([...hubs.keys()].map((hubId) => [hubId, totals()]));
   const timeline: MobilityResult["timeline"] = [];
@@ -289,6 +360,10 @@ export function simulateMobility(
     if (request.at < period.startsAt || request.at >= period.endsAt) continue;
     if (scenario.hubId && request.pickupHubId !== scenario.hubId) continue;
     events.push({ at: request.at, id: request.id, kind: "DEMAND", request });
+  }
+  for (const move of capture?.transfers ?? []) events.push({ at: move.at, id: move.id, kind: "TRANSFER", move });
+  for (const row of capture?.chargingConflicts ?? []) {
+    events.push({ at: row.at, id: row.reservationId, kind: "CHARGING_CONFLICT", hubId: row.hubId, reason: row.reason, partial: row.partial });
   }
   events.sort((first, second) => orderEvents(second, first));
 
@@ -318,11 +393,17 @@ export function simulateMobility(
       const metric = byHub.get(bay.hubId)!;
       metric.parkingCapacityMs += duration;
       network.parkingCapacityMs += duration;
-      if (bay.status === "OCCUPIED" || bay.vehicleId || bay.physicallyBlocked || bay.anticipatedOccupancy > 0) {
+      if (occupied(bay)) {
         metric.parkingOccupiedMs += duration;
         network.parkingOccupiedMs += duration;
       }
     }
+  }
+
+  function movementDetails(movement: { id: string; pickupHubId: string; returnHubId: string; vehicleId?: string }, at: number) {
+    return {
+      at, demandId: movement.id, vehicleId: movement.vehicleId, pickupHubId: movement.pickupHubId, returnHubId: movement.returnHubId,
+    };
   }
 
   function useExistingBooking(event: Extract<Event, { booking: SimulationBooking }>) {
@@ -331,23 +412,82 @@ export function simulateMobility(
     const pickupHub = hubs.get(booking.pickupHubId);
     const returnHub = hubs.get(booking.returnHubId);
     if (!vehicle || !pickupHub || !returnHub) return;
+    const details = { ...movementDetails(booking, event.at), vehicleType: vehicle.type };
     if (event.kind === "PICKUP") {
+      emit({ ...details, type: "TRIP_REQUEST", hubId: pickupHub.id, severity: "INFO", result: "RECORDED", description: "Đến giờ nhận xe của lượt đã xác nhận." });
       if (vehicle.hubId === pickupHub.id && vehicle.status === "AVAILABLE" && !vehicle.transferHeld && !vehicle.tripId
         && honorsExistingCommitment(pickupHub.rentalStatus) && canLeaveSource(vehicle, state)
         && meetsBattery(vehicle, distanceKm(pickupHub, returnHub))) {
-        depart(vehicle, state, booking.id);
+        const departure: SimulationTransit = {
+          id: booking.id, vehicleId: vehicle.id, pickupHubId: pickupHub.id, returnHubId: returnHub.id,
+          kind: "TRIP", departedAt: event.at, arrivesAt: booking.endsAt,
+        };
+        depart(vehicle, state, departure);
+        emit({ ...details, type: "TRIP_DEPARTURE", hubId: pickupHub.id, severity: "INFO", result: "RECORDED", description: "Xe đã nhận theo booking.", departure }, [pickupHub.id]);
+      } else {
+        emit({ ...details, type: "VEHICLE_UNAVAILABLE", hubId: pickupHub.id, severity: "WARNING", result: "REJECTED", description: "Booking không thể nhận xe đã cam kết trong snapshot." });
       }
       return;
     }
     const bay = bays.get(booking.returnBayId);
-    if (vehicle.tripId === booking.id && bay?.hubId === returnHub.id && bay.commitmentIds.has(booking.id)
+    if (vehicle.tripId !== booking.id) {
+      vehicle.bookingIds.delete(booking.id);
+      bay?.commitmentIds.delete(booking.id);
+      emit({ ...details, type: "FACILITY_END", hubId: returnHub.id, severity: "INFO", result: "RECORDED", description: "Kết thúc cam kết của booking chưa nhận xe." }, [pickupHub.id, returnHub.id]);
+      return;
+    }
+    if (bay?.hubId === returnHub.id && bay.commitmentIds.has(booking.id)
       && honorsExistingCommitment(returnHub.parkingStatus) && vacant(bay, event.at, undefined, booking.id)) {
       // The current battery reading for an already active rental may include travel before the snapshot.
       const consumption = booking.status === "CONFIRMED" ? consumptionFor(vehicle, distanceKm(pickupHub, returnHub)) : 0;
       arrive(vehicle, bay, consumption);
+      state.inTransit.delete(vehicle.id);
       vehicle.bookingIds.delete(booking.id);
       bay.commitmentIds.delete(booking.id);
+      emit({ ...details, type: "TRIP_ARRIVAL", hubId: returnHub.id, severity: "INFO", result: "RECORDED", description: "Xe đã trả theo booking.", arrivalVehicleId: vehicle.id }, [returnHub.id]);
+    } else {
+      emit({ ...details, type: "NO_PARKING_CAPACITY", hubId: returnHub.id, severity: "WARNING", result: "WAITING", description: "Chưa thể tiếp nhận xe đã đi. Xe tiếp tục ở trạng thái đang di chuyển." });
     }
+  }
+
+  function startMovement(
+    movement: { id: string; at: number; pickupHubId: string; returnHubId: string },
+    vehicle: VehicleState, bay: BayState, duration: number, consumption: number, kind: SimulationTransit["kind"],
+  ) {
+    const trip = {
+      id: movement.id, vehicleId: vehicle.id, pickupHubId: movement.pickupHubId, returnHubId: movement.returnHubId,
+      kind, departedAt: movement.at, arrivesAt: movement.at + duration,
+    };
+    depart(vehicle, state, trip);
+    bay.commitmentIds.add(trip.id);
+    addEvent({ kind: "RETURN", at: trip.arrivesAt, id: trip.id, trip, destinationBayId: bay.id, consumption });
+    emit({
+      ...movementDetails(trip, movement.at), vehicleType: vehicle.type, hubId: trip.pickupHubId, departure: trip,
+      severity: "INFO", result: "RECORDED", type: kind === "TRANSFER" ? "TRANSFER_DEPARTURE" : "TRIP_DEPARTURE",
+      description: kind === "TRANSFER" ? "Điều chuyển mô phỏng đã xuất phát." : "Đã cấp xe và giữ chỗ ở Hub đích.",
+    }, [trip.pickupHubId, trip.returnHubId]);
+  }
+
+  function runTransfer(move: ScenarioTransfer) {
+    const source = hubs.get(move.pickupHubId);
+    const destination = hubs.get(move.returnHubId);
+    const vehicle = vehicles.get(move.vehicleId);
+    const details = movementDetails(move, move.at);
+    if (!vehicle || vehicle.hubId !== source?.id || !dispatchable(vehicle) || !canLeaveSource(vehicle, state)
+      || vehicle.batteryLevel < minimumTransferBattery || !source || !destination
+      || !acceptsNewCommitment(source.rentalStatus) || !acceptsNewCommitment(destination.rentalStatus)) {
+      emit({ ...details, hubId: move.pickupHubId, type: "VEHICLE_UNAVAILABLE", severity: "WARNING", result: "REJECTED",
+        description: "Xe hoặc dịch vụ không đáp ứng điều kiện điều chuyển." });
+      return;
+    }
+    const bay = acceptsNewCommitment(destination.parkingStatus) && [...bays.values()]
+      .find((row) => row.hubId === destination.id && vacant(row, move.at));
+    if (!bay) {
+      emit({ ...details, hubId: move.returnHubId, type: "NO_PARKING_CAPACITY", severity: "WARNING", result: "REJECTED",
+        description: "Hub đích không có chỗ nhận xe điều chuyển." });
+      return;
+    }
+    startMovement(move, vehicle, bay, move.durationMinutes * minuteMs, 0, "TRANSFER");
   }
 
   function dispatch(request: DemandEvent): { duration: number } | { reason: MobilityShortage; bottleneckHubId: string } {
@@ -372,38 +512,73 @@ export function simulateMobility(
     for (const vehicle of batteryReady) {
       const bay = freeBay ?? targetBays.find((row) => vacant(row, request.at, vehicle.id));
       if (!bay) continue;
-      const duration = durationOfTrip(distance, vehicle.type, speedChanges.get(vehicle.type) ?? 0);
-      depart(vehicle, state, request.id);
-      bay.commitmentIds.add(request.id);
-      addEvent({
-        kind: "RETURN", at: request.at + duration, id: request.id, vehicleId: vehicle.id,
-        destinationBayId: bay.id, consumption: consumptionFor(vehicle, distance),
-      });
+      const duration = request.durationMinutes === undefined
+        ? durationOfTrip(distance, vehicle.type, speedChanges.get(vehicle.type) ?? 0) : request.durationMinutes * minuteMs;
+      startMovement(request, vehicle, bay, duration, consumptionFor(vehicle, distance), "TRIP");
       return { duration };
     }
     return { reason: "NO_PARKING", bottleneckHubId: returnHub.id };
   }
 
   let cursor = snapshot.capturedAt;
+  const occupiedFacilities = new Set<string>();
   for (;;) {
     const event = events.pop();
     if (!event || event.at > period.endsAt) break;
     integrate(event.at - Math.max(cursor, period.startsAt));
     cursor = event.at;
     if ("booking" in event) {
+      if (event.kind === "PICKUP" && event.at >= period.endsAt) continue;
       useExistingBooking(event);
       continue;
     }
     if ("bayId" in event) {
       const bay = bays.get(event.bayId);
-      if (bay) bay.anticipatedOccupancy += event.kind === "FACILITY_START" ? 1 : -1;
+      if (bay) {
+        if (event.kind === "FACILITY_START") {
+          if (occupied(bay) || bay.status === "UNAVAILABLE") {
+            emit({ at: event.at, type: "NO_PARKING_CAPACITY", hubId: bay.hubId, demandId: event.id, severity: "WARNING", result: "REJECTED",
+              description: "Không thể tiếp nhận cam kết đỗ hoặc sạc vì chỗ đỗ liên kết chưa trống." });
+            continue;
+          }
+          occupiedFacilities.add(event.id);
+        } else if (!occupiedFacilities.delete(event.id)) continue;
+        bay.anticipatedOccupancy += event.kind === "FACILITY_START" ? 1 : -1;
+        if (event.chargerId) {
+          const holds = state.occupiedChargers.get(event.chargerId) ?? new Set<string>();
+          if (event.kind === "FACILITY_START") holds.add(event.id);
+          else holds.delete(event.id);
+          state.occupiedChargers.set(event.chargerId, holds);
+        }
+        emit({ at: event.at, type: event.kind, hubId: bay.hubId, demandId: event.id, severity: "INFO", result: "RECORDED",
+          description: event.kind === "FACILITY_START" ? "Bắt đầu khung giữ chỗ đã xác nhận." : "Kết thúc khung giữ chỗ đã xác nhận." }, [bay.hubId]);
+      }
+      continue;
+    }
+    if (event.kind === "CHARGING_CONFLICT") {
+      emit({ at: event.at, type: "CHARGER_CAPACITY_CONFLICT", hubId: event.hubId, demandId: event.id,
+        severity: "WARNING", result: event.partial ? "RECORDED" : "REJECTED", description: event.reason });
+      continue;
+    }
+    if (event.kind === "TRANSFER") {
+      runTransfer(event.move);
       continue;
     }
     if (event.kind === "RETURN") {
-      const vehicle = vehicles.get(event.vehicleId)!;
+      const vehicle = vehicles.get(event.trip.vehicleId)!;
       const bay = bays.get(event.destinationBayId)!;
+      const details = { ...movementDetails(event.trip, event.at), vehicleType: vehicle.type, hubId: bay.hubId };
+      if (!vacant(bay, event.at, undefined, event.id)) {
+        emit({ ...details, type: "NO_PARKING_CAPACITY", severity: "WARNING", result: "WAITING",
+          description: "Chỗ trả bị chiếm. Xe chờ tiếp nhận và vẫn được tính đang di chuyển." });
+        continue;
+      }
       arrive(vehicle, bay, event.consumption);
+      state.inTransit.delete(vehicle.id);
       bay.commitmentIds.delete(event.id);
+      emit({ ...details, type: event.trip.kind === "TRANSFER" ? "TRANSFER_ARRIVAL" : "TRIP_ARRIVAL",
+        severity: "INFO", result: "RECORDED", description: "Đã cập nhật xe và chỗ đỗ tại Hub đích.",
+        arrivalVehicleId: vehicle.id }, [bay.hubId]);
       continue;
     }
     const request = event.request;
@@ -412,6 +587,8 @@ export function simulateMobility(
     if (origin) origin.totalDemand++;
     const bucket = timeline[Math.floor((event.at - period.startsAt) / hourMs)];
     bucket.totalDemand++;
+    const details = { ...movementDetails(request, event.at), vehicleType: request.vehicleType };
+    emit({ ...details, type: "TRIP_REQUEST", hubId: request.pickupHubId, severity: "INFO", result: "RECORDED", description: "Có yêu cầu lấy xe." });
     const result = dispatch(request);
     if ("reason" in result) {
       network.unservedRequests++;
@@ -420,6 +597,13 @@ export function simulateMobility(
       if (bottleneck) bottleneck.shortages[result.reason]++;
       if (origin) origin.unservedRequests++;
       bucket.unservedRequests++;
+      const issue = {
+        SERVICE_UNAVAILABLE: { type: "VEHICLE_UNAVAILABLE", description: "Dịch vụ tại Hub không tiếp nhận lượt mới." },
+        LOW_BATTERY: { type: "VEHICLE_UNAVAILABLE", description: "Xe khả dụng chưa đủ pin cho hành trình." },
+        NO_VEHICLE: { type: "NO_AVAILABLE_VEHICLE", description: "Không còn xe khả dụng đúng loại tại Hub lấy." },
+        NO_PARKING: { type: "NO_PARKING_CAPACITY", description: "Không giữ được chỗ trả tại Hub đích." },
+      } as const;
+      emit({ ...details, ...issue[result.reason], hubId: result.bottleneckHubId, severity: "WARNING", result: "REJECTED" });
     } else {
       network.servedRequests++;
       network.tripDurationMs += result.duration;
@@ -431,6 +615,16 @@ export function simulateMobility(
     }
   }
   integrate(period.endsAt - Math.max(cursor, period.startsAt));
+  emit({ at: period.endsAt, type: "SIMULATION_END", severity: "INFO", result: "RECORDED", description: "Kết thúc kỳ mô phỏng." });
+  const playback = initial && { initial, events: recorded, final: {
+    hubs: resourceView(state), inTransit: [...state.inTransit.values()],
+    eligibleVehicles: [...vehicles.values()].filter((vehicle) => dispatchable(vehicle) && canLeaveSource(vehicle, state)
+      && vehicle.batteryLevel >= minimumTransferBattery)
+      .map(({ id, hubId, type: vehicleType, batteryLevel }) => ({ id, hubId, vehicleType, batteryLevel })),
+    freeParking: [...hubs.keys()].map((hubId) => ({
+      hubId, count: [...bays.values()].filter((bay) => bay.hubId === hubId && vacant(bay, period.endsAt)).length,
+    })),
+  } };
   return {
     totals: network,
     hubs: [...hubs.values()].map((hub) => ({
@@ -440,6 +634,6 @@ export function simulateMobility(
       freeBaysAtEnd: acceptsNewCommitment(hub.parkingStatus)
         ? [...bays.values()].filter((bay) => bay.hubId === hub.id && vacant(bay, period.endsAt)).length : 0,
     })),
-    timeline,
+    timeline, ...(playback ? { playback } : {}),
   };
 }

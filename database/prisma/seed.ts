@@ -1,112 +1,7 @@
 import { join } from "node:path";
-import { PrismaClient } from "@prisma/client";
-import type {
-  ChargerStatus,
-  HubKind,
-  ParkingBayStatus,
-  ServiceStatus,
-  VehicleStatus,
-  VehicleType,
-} from "@prisma/client";
-
-type HubSeed = {
-  slug: string;
-  prefix: string;
-  name: string;
-  address: string;
-  latitude: number;
-  longitude: number;
-  kind: HubKind;
-  chargingStatus?: ServiceStatus;
-  vehicles: readonly (readonly [VehicleType, number, VehicleStatus?])[];
-  parkingBays: readonly ParkingBayStatus[];
-  chargers: readonly (readonly [number, VehicleType, ChargerStatus])[];
-};
-
-// Approximate sample locations, pending the team's official hub catalog.
-const hubs: readonly HubSeed[] = [
-  {
-    slug: "metro-dhqg",
-    prefix: "METRO",
-    name: "Ga Metro ĐHQG",
-    address: "Ga Đại học Quốc gia, Khu đô thị ĐHQG-HCM",
-    latitude: 10.8669,
-    longitude: 106.8047,
-    kind: "METRO",
-    vehicles: [
-      ["ELECTRIC_BICYCLE", 91],
-      ["ELECTRIC_BICYCLE", 68],
-      ["ELECTRIC_MOTORCYCLE", 82],
-      ["ELECTRIC_MOTORCYCLE", 34, "IN_USE"],
-    ],
-    parkingBays: ["AVAILABLE", "OCCUPIED", "AVAILABLE", "AVAILABLE", "OCCUPIED"],
-    chargers: [
-      [1, "ELECTRIC_BICYCLE", "AVAILABLE"],
-      [2, "ELECTRIC_MOTORCYCLE", "IN_USE"],
-    ],
-  },
-  {
-    slug: "dai-hoc-bach-khoa",
-    prefix: "HCMUT",
-    name: "Đại học Bách khoa",
-    address: "Cơ sở Dĩ An, Khu đô thị ĐHQG-HCM",
-    latitude: 10.8809,
-    longitude: 106.8062,
-    kind: "UNIVERSITY",
-    vehicles: [
-      ["ELECTRIC_BICYCLE", 84],
-      ["ELECTRIC_BICYCLE", 53],
-      ["ELECTRIC_MOTORCYCLE", 96],
-      ["ELECTRIC_MOTORCYCLE", 71],
-    ],
-    parkingBays: ["AVAILABLE", "AVAILABLE", "AVAILABLE", "OCCUPIED", "AVAILABLE"],
-    chargers: [
-      [1, "ELECTRIC_BICYCLE", "AVAILABLE"],
-      [2, "ELECTRIC_MOTORCYCLE", "AVAILABLE"],
-    ],
-  },
-  {
-    slug: "dai-hoc-cong-nghe-thong-tin",
-    prefix: "UIT",
-    name: "Đại học Công nghệ Thông tin",
-    address: "Trường Đại học Công nghệ Thông tin, Khu đô thị ĐHQG-HCM",
-    latitude: 10.8701,
-    longitude: 106.8030,
-    kind: "UNIVERSITY",
-    chargingStatus: "RESTRICTED",
-    vehicles: [
-      ["ELECTRIC_BICYCLE", 78],
-      ["ELECTRIC_BICYCLE", 18, "UNAVAILABLE"],
-      ["ELECTRIC_MOTORCYCLE", 87],
-      ["ELECTRIC_MOTORCYCLE", 61],
-    ],
-    parkingBays: ["AVAILABLE", "UNAVAILABLE", "AVAILABLE", "OCCUPIED", "AVAILABLE"],
-    chargers: [
-      [1, "ELECTRIC_BICYCLE", "AVAILABLE"],
-      [2, "ELECTRIC_MOTORCYCLE", "UNAVAILABLE"],
-    ],
-  },
-  {
-    slug: "dai-hoc-khoa-hoc-tu-nhien",
-    prefix: "HCMUS",
-    name: "Đại học Khoa học Tự nhiên",
-    address: "Cơ sở Khu đô thị ĐHQG-HCM, Trường Đại học Khoa học Tự nhiên",
-    latitude: 10.8755,
-    longitude: 106.7989,
-    kind: "UNIVERSITY",
-    vehicles: [
-      ["ELECTRIC_BICYCLE", 94],
-      ["ELECTRIC_BICYCLE", 56],
-      ["ELECTRIC_MOTORCYCLE", 79],
-      ["ELECTRIC_MOTORCYCLE", 27, "IN_USE"],
-    ],
-    parkingBays: ["AVAILABLE", "AVAILABLE", "OCCUPIED", "AVAILABLE", "OCCUPIED"],
-    chargers: [
-      [1, "ELECTRIC_BICYCLE", "AVAILABLE"],
-      [2, "ELECTRIC_MOTORCYCLE", "AVAILABLE"],
-    ],
-  },
-];
+import { PrismaClient, type Prisma, type VehicleType } from "@prisma/client";
+import { unheldParkingBay } from "../../backend/src/domain/rental-availability.js";
+import { hubs } from "./hub-fixtures.js";
 
 const people = [
   { id: "demo-user", email: "user@example.test", displayName: "Sinh viên mẫu", role: "USER" },
@@ -115,58 +10,102 @@ const people = [
 
 const databaseUrl = process.env.DATABASE_URL ?? `file:${join(__dirname, "dev.db")}`;
 const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
+const slotCount = 20;
+const minute = 60_000;
+const bicycle: VehicleType = "ELECTRIC_BICYCLE";
+const motorcycle: VehicleType = "ELECTRIC_MOTORCYCLE";
+
+async function fillFleet(database: Prisma.TransactionClient, hubId: string, prefix: string, fleetSize: number) {
+  let missing = fleetSize - await database.vehicle.count({ where: { hubId } });
+  if (missing <= 0) return;
+  const bays = await database.parkingBay.findMany({ where: { hubId, ...unheldParkingBay(new Date()) }, select: { id: true, code: true } });
+  bays.sort((a, b) => Number(b.code.slice(1)) - Number(a.code.slice(1)) || a.code.localeCompare(b.code));
+  const existingCodes = new Set((await database.vehicle.findMany({
+    where: { code: { startsWith: `${prefix}-V` } }, select: { code: true },
+  })).map(({ code }) => code));
+
+  for (let number = 1; number <= fleetSize && bays.length && missing > 0; number++) {
+    const code = `${prefix}-V${number}`;
+    if (existingCodes.has(code)) continue;
+    const bay = bays.shift()!;
+    const type = number % 3 === 0 || number % 4 === 0 ? motorcycle : bicycle;
+    const batteryLevel = 46 + (number * 17 + fleetSize * 13) % 52;
+    await database.vehicle.create({ data: { id: code, code, hubId, parkingBayId: bay.id, type, batteryLevel } });
+    await database.parkingBay.update({ where: { id: bay.id }, data: { status: "OCCUPIED" } });
+    missing--;
+  }
+}
+
+async function fillSlots(database: Prisma.TransactionClient, hubId: string, prefix: string) {
+  const existing = await database.parkingBay.findMany({
+    where: { hubId }, select: { id: true, code: true, chargers: { select: { code: true } } },
+  });
+  const bayIds = new Map(existing.map((bay) => [bay.code, bay.id]));
+  const chargerCodes = new Set(existing.flatMap((bay) => bay.chargers.map(({ code }) => code)));
+  for (let number = 1; number <= slotCount; number++) {
+    const code = `P${number}`;
+    if (bayIds.has(code) || bayIds.size >= slotCount) continue;
+    const bay = await database.parkingBay.create({ data: { id: `${prefix}-${code}`, hubId, code }, select: { id: true } });
+    bayIds.set(code, bay.id);
+  }
+  for (let number = 1; number <= slotCount && chargerCodes.size < slotCount; number++) {
+    const code = `C${number}`;
+    const parkingBayId = bayIds.get(`P${number}`);
+    if (chargerCodes.has(code) || !parkingBayId) continue;
+    await database.charger.create({ data: { id: `${prefix}-${code}`, hubId, code, parkingBayId, vehicleType: number % 2 ? bicycle : motorcycle } });
+    chargerCodes.add(code);
+  }
+}
+
+async function sampleCommitments(database: Prisma.TransactionClient, userId: string) {
+  const origin = Math.ceil(Date.now() / minute) * minute;
+  const at = (offset: number) => new Date(origin + offset * minute);
+  const pickup = at(18);
+  const returnAt = at(42);
+  await database.booking.create({ data: {
+    id: "demo-rental-snapshot", userId, vehicleId: "HCMUS-V1", pickupHubId: "dai-hoc-khoa-hoc-tu-nhien",
+    returnHubId: "dai-hoc-quoc-te", returnBayId: "IU-P5", startsAt: pickup, endsAt: returnAt, pickupExpiresAt: at(33),
+    idempotencyKey: "demo-rental-snapshot", requestFingerprint: "seed-demo-rental-v1",
+  } });
+  await database.facilityReservation.create({ data: {
+    id: "demo-parking-snapshot", userId, kind: "PARKING", vehicleType: bicycle, hubId: "dai-hoc-kinh-te-luat",
+    parkingBayId: "UEL-P5", startsAt: at(14), endsAt: at(39), arrivalExpiresAt: at(39),
+    idempotencyKey: "demo-parking-snapshot", requestFingerprint: "seed-demo-parking-v1",
+  } });
+  const startsAt = at(8);
+  const endsAt = at(38);
+  await database.facilityReservation.create({ data: {
+    id: "demo-charging-snapshot", userId, kind: "CHARGING", vehicleType: motorcycle, hubId: "ky-tuc-xa-khu-b",
+    parkingBayId: "KTXB-P2", chargerId: "KTXB-C2", startsAt, endsAt,
+    idempotencyKey: "demo-charging-snapshot", requestFingerprint: "seed-demo-charging-v1",
+    chargingAllocations: { create: { startsAt, endsAt, powerWatts: 1200 } },
+  } });
+}
 
 async function seed() {
-  await prisma.$transaction(async (transaction) => {
+  await prisma.$transaction(async (database) => {
+    const freshNetwork = await database.hub.count() === 0;
+    let demoUserId = "";
     for (const person of people) {
-      await transaction.user.upsert({ where: { email: person.email }, create: person, update: {} });
+      const user = await database.user.upsert({ where: { email: person.email }, create: person, update: {} });
+      if (person.role === "USER" && user.role === "USER") demoUserId = user.id;
     }
-
-    for (const fixture of hubs) {
-      const { prefix, vehicles, parkingBays, chargers, ...hubFields } = fixture;
-      const hub = await transaction.hub.upsert({
-        where: { slug: fixture.slug },
-        create: { id: fixture.slug, ...hubFields },
-        update: {},
-      });
-
-      for (const [index, [type, batteryLevel, status]] of vehicles.entries()) {
-        const code = `${prefix}-V${index + 1}`;
-        await transaction.vehicle.upsert({
-          where: { code },
-          create: { id: code, hubId: hub.id, code, type, batteryLevel, status },
-          update: {},
-        });
+    for (const { site: _site, prefix, fleetSize, previousCoordinates, ...fields } of hubs) {
+      const hub = await database.hub.upsert({ where: { slug: fields.slug }, create: { id: fields.slug, ...fields }, update: {} });
+      if (hub.id !== fields.slug) continue;
+      if (previousCoordinates && hub.latitude === previousCoordinates[0] && hub.longitude === previousCoordinates[1]) {
+        await database.hub.update({ where: { id: hub.id }, data: { latitude: fields.latitude, longitude: fields.longitude } });
       }
-
-      const bayIds: string[] = [];
-      for (const [index, status] of parkingBays.entries()) {
-        const code = `P${index + 1}`;
-        const bay = await transaction.parkingBay.upsert({
-          where: { hubId_code: { hubId: hub.id, code } },
-          create: { id: `${prefix}-${code}`, hubId: hub.id, code, status },
-          update: {},
-        });
-        bayIds.push(bay.id);
-      }
-
-      for (const [index, [bayNumber, vehicleType, status]] of chargers.entries()) {
-        const code = `C${index + 1}`;
-        const parkingBayId = bayIds[bayNumber - 1];
-        if (parkingBayId === undefined) throw new Error(`Missing parking bay for ${prefix}-${code}`);
-
-        await transaction.charger.upsert({
-          where: { hubId_code: { hubId: hub.id, code } },
-          create: { id: `${prefix}-${code}`, hubId: hub.id, parkingBayId, code, vehicleType, status },
-          update: {},
-        });
-      }
+      await fillSlots(database, hub.id, prefix);
+      await fillFleet(database, hub.id, prefix, fleetSize);
     }
-  });
+    // The initial commitments use real foreign keys and retain their original times on repeat runs.
+    if (freshNetwork && demoUserId) await sampleCommitments(database, demoUserId);
+  }, { timeout: 20_000 });
 }
 
 seed()
-  .then(() => console.log(`Seed data is ready for ${hubs.length} hubs.`))
+  .then(() => console.log(`Seed data is ready for ${hubs.length} campus locations.`))
   .catch((error: unknown) => {
     console.error("Could not seed the database.", error);
     process.exitCode = 1;
