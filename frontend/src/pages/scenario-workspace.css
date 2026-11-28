@@ -25,6 +25,7 @@
 .scenario-table tbody tr:nth-child(even) { background: #f8fbf9; }
 .scenario-table tbody tr.scenario-event-active { background: #e5f2fd; }
 .scenario-table th[scope='row'] { font-weight: 650; }
+.scenario-table caption { padding: .6rem .72rem; color: #214c38; font-weight: 700; text-align: left; }
 .scenario-table small { display: block; color: #536b5c; margin-top: .15rem; font-weight: 400; }
 .scenario-table code { white-space: nowrap; font-size: .79rem; }
 .scenario-warning { color: #a44114; }

@@ -9,6 +9,16 @@
   background-image: linear-gradient(#a9c7b350 1px, transparent 1px), linear-gradient(90deg, #a9c7b350 1px, transparent 1px);
   background-size: 34px 34px;
 }
+.mobility-map[data-basemap='campus'] { background: #f1f5ed; }
+.mobility-map .campus-map-label {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #3c505b;
+  font-size: .69rem;
+  text-shadow: 0 1px #fff, 1px 0 #fff, 0 -1px #fff, -1px 0 #fff;
+}
 .mobility-pin, .mobility-location-pin {
   display: grid;
   place-items: center;
@@ -31,7 +41,7 @@
   box-shadow: 0 2px 7px #12284091;
 }
 .mobility-trip-pin span { transform: rotate(var(--trip-direction, 0deg)); line-height: 1; }
-.mobility-map .leaflet-tooltip { color: #15342a; font-size: 13px; font-weight: 600; }
+.mobility-map .leaflet-tooltip:not(.campus-map-label) { color: #15342a; font-size: 13px; font-weight: 600; }
 .mobility-map .leaflet-control-attribution { font-size: 11px; }
 .mobility-map-legend, .mobility-map-status {
   display: flex;

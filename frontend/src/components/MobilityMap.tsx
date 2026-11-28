@@ -1,12 +1,14 @@
 import { divIcon, featureGroup, latLng, latLngBounds, map, marker, polyline, tileLayer } from 'leaflet'
-import type { FeatureGroup, Map as LeafletMap, Marker, Polyline, TileLayer } from 'leaflet'
+import type { FeatureGroup, Map as LeafletMap, Marker, Polyline } from 'leaflet'
 import { useEffect, useRef, useState } from 'react'
+import { addCampusBasemap, loadCampusData, osmAttribution } from './campus-basemap'
 import { bindMarkerAction } from './map-action'
 import 'leaflet/dist/leaflet.css'
 import './mobility-map.css'
 
 type Point = { latitude: number; longitude: number }
-type MapHub = Point & { slug: string; name: string; distanceKm?: number; kind?: 'UNIVERSITY' | 'DORMITORY' | 'METRO' }
+type MapHub = Point & { slug: string; name: string; distanceKm?: number; kind?: 'UNIVERSITY' | 'DORMITORY' | 'METRO'
+  counts?: { vehicles: number; availableVehicles: number; parkingBays: number; availableParkingBays: number; chargers: number; availableChargers: number } }
 type MapPoint = Point & { label: string }
 type MapSegment = { mode: 'WALK' | 'RIDE'; from: Point; to: Point }
 type MapTrip = { id: string; from: Point; to: Point; progress: number | null; label: string; transfer: boolean; highlighted: boolean }
@@ -18,6 +20,8 @@ const emptyTrips: MapTrip[] = []
 const emptyHighlights: string[] = []
 const defaultTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const tileUrl = import.meta.env.VITE_OSM_TILE_URL?.trim() || defaultTileUrl
+const tileTimeoutMs = 6_000
+type TileStatus = 'loading' | 'ready' | 'partial' | 'failed'
 const distanceFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
 function coordinate(point: Point) {
@@ -64,16 +68,19 @@ export default function MobilityMap({ hubs, selectedHub, onSelectHub, points = e
 }) {
   const element = useRef<HTMLDivElement>(null)
   const view = useRef<LeafletMap | null>(null)
-  const baseLayer = useRef<TileLayer | null>(null)
   const hubMarkers = useRef(new Map<string, Marker>())
   const movementLayer = useRef<FeatureGroup | null>(null)
   const movingMarkers = useRef(new Map<string, { line: Polyline; pin?: Marker; label: string }>())
   const select = useRef(onSelectHub)
-  const [tileError, setTileError] = useState(false)
-  const [tileLoaded, setTileLoaded] = useState(false)
+  const [tileStatus, setTileStatus] = useState<TileStatus>('loading')
+  const [tileAttempt, setTileAttempt] = useState(0)
+  const [campusStatus, setCampusStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const selectable = Boolean(onSelectHub)
   const hasHubDetails = hubDetails !== undefined
   const hasPosition = [...hubs, ...points, ...segments.flatMap(({ from, to }) => [from, to])].some(validPoint)
+  const useTiles = hasPosition && tileUrl !== 'off' && tileStatus !== 'failed'
+  const useCampusMap = hasPosition && (tileUrl === 'off' || tileStatus === 'loading' || tileStatus === 'failed')
+  const campusVisible = useCampusMap && campusStatus === 'ready'
 
   useEffect(() => { select.current = onSelectHub }, [onSelectHub])
 
@@ -89,24 +96,58 @@ export default function MobilityMap({ hubs, selectedHub, onSelectHub, points = e
       if (view.current === canvas) canvas.invalidateSize({ pan: false })
     })
     observer.observe(container)
-    if (tileUrl !== 'off') {
-      const tiles = tileLayer(tileUrl, {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
-        referrerPolicy: 'strict-origin-when-cross-origin',
-      })
-      tiles.on('tileerror', () => setTileError(true)).on('tileload', () => setTileLoaded(true)).addTo(canvas)
-      baseLayer.current = tiles
-    }
     return () => {
       observer.disconnect()
       movingMarkers.current.clear()
       movementLayer.current = null
       canvas.remove()
       view.current = null
-      baseLayer.current = null
     }
   }, [])
+
+  useEffect(() => {
+    const canvas = view.current
+    if (!canvas || !useTiles) return
+    let loaded = false
+    let failed = false
+    let timeout: number | undefined
+    const tiles = tileLayer(tileUrl, { maxZoom: 19, attribution: osmAttribution, referrerPolicy: 'strict-origin-when-cross-origin' })
+    tiles.on('loading', () => {
+      loaded = false
+      failed = false
+      window.clearTimeout(timeout)
+      timeout = window.setTimeout(() => setTileStatus(loaded ? 'partial' : 'failed'), tileTimeoutMs)
+    })
+    tiles.on('tileload', () => { loaded = true })
+    tiles.on('tileerror', () => { failed = true })
+    tiles.on('load', () => {
+      window.clearTimeout(timeout)
+      setTileStatus(loaded ? (failed ? 'partial' : 'ready') : 'failed')
+    })
+    tiles.addTo(canvas)
+    return () => {
+      window.clearTimeout(timeout)
+      // Let Leaflet detach its map events before removing the layer listeners.
+      tiles.remove().off()
+    }
+  }, [useTiles, tileAttempt])
+
+  useEffect(() => {
+    const canvas = view.current
+    if (!canvas || !useCampusMap) return
+    let active = true
+    let removeCampusMap: (() => void) | undefined
+    setCampusStatus('loading')
+    void loadCampusData().then((data) => {
+      if (!active || view.current !== canvas) return
+      removeCampusMap = addCampusBasemap(canvas, data)
+      setCampusStatus('ready')
+    }).catch(() => { if (active) setCampusStatus('failed') })
+    return () => {
+      active = false
+      removeCampusMap?.()
+    }
+  }, [useCampusMap, tileAttempt])
 
   useEffect(() => {
     const canvas = view.current
@@ -141,7 +182,10 @@ export default function MobilityMap({ hubs, selectedHub, onSelectHub, points = e
       const key = `${hub.latitude},${hub.longitude}`
       const distance = hub.distanceKm === undefined ? '' : ` · ${distanceFormat.format(hub.distanceKm)} km đường chim bay`
       const extraLabels = placed.get(key)?.filter((label) => label !== hub.name)
-      const label = `${hub.name}${distance}${extraLabels?.length ? ` · ${extraLabels.join(', ')}` : ''}`
+      const inventory = hub.counts
+        ? ` · Xe ${hub.counts.availableVehicles}/${hub.counts.vehicles} · Đỗ ${hub.counts.availableParkingBays}/${hub.counts.parkingBays} · Sạc ${hub.counts.availableChargers}/${hub.counts.chargers} khả dụng`
+        : ''
+      const label = `${hub.name}${distance}${extraLabels?.length ? ` · ${extraLabels.join(', ')}` : ''}${inventory}`
       placed.delete(key)
       const pin = marker(coordinate(hub), {
         title: label,
@@ -235,14 +279,14 @@ export default function MobilityMap({ hubs, selectedHub, onSelectHub, points = e
   }, [liveTrips])
 
   function retryTiles() {
-    setTileError(false)
-    setTileLoaded(false)
-    baseLayer.current?.redraw()
+    setTileStatus('loading')
+    setTileAttempt((attempt) => attempt + 1)
   }
 
   return (
     <figure className="mobility-map-figure">
-      <div ref={element} className="mobility-map" hidden={!hasPosition} role="region" aria-label={playback ? 'Bản đồ phát lại mô phỏng' : transfer ? 'Sơ đồ Hub nguồn và Hub đích' : segments.length ? 'Sơ đồ ước tính hành trình' : 'Bản đồ các Hub'} />
+      <div ref={element} className="mobility-map" data-basemap={campusVisible ? 'campus' : tileStatus === 'ready' ? 'online' : undefined}
+        hidden={!hasPosition} role="region" aria-label={playback ? 'Bản đồ phát lại mô phỏng' : transfer ? 'Sơ đồ Hub nguồn và Hub đích' : segments.length ? 'Sơ đồ ước tính hành trình' : 'Bản đồ các Hub'} />
       {!hasPosition && <p className="mobility-map-status" role="status">Chưa có vị trí Hub hợp lệ để hiển thị.</p>}
       {playback && hasPosition && <figcaption className="mobility-map-legend">
         <span><i /> Chuyến thuê</span><span><i className="mobility-key-transfer" /> Điều chuyển</span>
@@ -255,11 +299,12 @@ export default function MobilityMap({ hubs, selectedHub, onSelectHub, points = e
         </>}
         <span>Các nét đứt là đường chim bay.</span>
       </figcaption>}
-      {hasPosition && !tileLoaded && !tileError && tileUrl !== 'off' && <p role="status" className="mobility-map-status">Đang tải nền đường phố…</p>}
-      {hasPosition && tileUrl === 'off' && <p role="status" className="mobility-map-status">Nền đường phố đang tắt theo cấu hình. Các điểm Hub vẫn khả dụng.</p>}
-      {hasPosition && tileError && <div role="status" className="mobility-map-status">
-        <span>Một số ô nền bản đồ chưa tải được. Các điểm và dữ liệu Hub vẫn khả dụng.</span>
-        <button type="button" className="text-link" onClick={retryTiles}>Tải lại nền</button>
+      {hasPosition && (tileUrl === 'off' || tileStatus !== 'ready') && <div role="status" className="mobility-map-status">
+        {tileUrl === 'off' ? 'Nền trực tuyến đang tắt.' : tileStatus === 'loading' ? 'Đang tải nền đường phố…' : 'Một số ô nền bản đồ chưa tải được.'}
+        {campusVisible && <span>Đang hiển thị bản đồ đường và hồ trong khu ĐHQG-HCM.</span>}
+        {useCampusMap && campusStatus === 'failed' && <span>Chưa tải được dữ liệu bản đồ ĐHQG. Các điểm Hub vẫn khả dụng.</span>}
+        {(tileStatus === 'failed' || tileStatus === 'partial' || (tileUrl === 'off' && campusStatus === 'failed')) &&
+          <button type="button" className="text-link" onClick={retryTiles}>Tải lại nền</button>}
       </div>}
     </figure>
   )

@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { Loading } from '../components/StateMessage'
-import type { ScenarioEvent, ScenarioResult, ScenarioSnapshot } from '../scenario-api'
+import type { ScenarioEvent, ScenarioResult, ScenarioSnapshot, SimulatedTransferOutcome } from '../scenario-api'
 import { lastEventAt, replayThrough, tripProgress } from '../scenario-playback'
+import { ManualTransferForm, type TransferPrefill } from './ManualTransferForm'
 import { hubDetails, ResourcesTable, ScenarioMap, scenarioTime, useMapHubs, useScenarioHubs, vehicleLabels } from './scenario-view'
 
 const eventLabels = {
@@ -12,6 +12,10 @@ const eventLabels = {
   FACILITY_START: 'Bắt đầu dùng chỗ đỗ / sạc', FACILITY_END: 'Trả chỗ đỗ / sạc', SIMULATION_END: 'Kết thúc kỳ',
 } satisfies Record<ScenarioEvent['type'], string>
 const eventOutcomes = { RECORDED: 'Đã ghi nhận', REJECTED: 'Từ chối', WAITING: 'Chờ chỗ đỗ' } as const
+const transferStatuses: Record<SimulatedTransferOutcome['status'], string> = {
+  NOT_STARTED: 'Chưa xuất phát', IN_TRANSIT: 'Đang đi khi hết kỳ', ARRIVED: 'Đã đến',
+  WAITING: 'Chờ chỗ đỗ', REJECTED: 'Bị từ chối',
+}
 const clock = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 })
 
@@ -140,7 +144,29 @@ export function ScenarioPlayback({ snapshot, run, outdated }: { snapshot: Scenar
 
 export function ScenarioReport({ snapshot, run, outdated }: { snapshot: ScenarioSnapshot; run: ScenarioResult; outdated: boolean }) {
   const hubs = useScenarioHubs(snapshot.hubs)
-  const { totals, recommendations } = run
+  const { totals, recommendations, transferOutcomes = [] } = run
+  const [proposal, setProposal] = useState<{ key: string; version?: string; prefill?: TransferPrefill } | null>(null)
+  const proposalSection = useRef<HTMLDivElement>(null)
+  const vehicles = useMemo(() => new Map(snapshot.vehicles.map(({ id, code }) => [id, code])), [snapshot.vehicles])
+  const vehicleDetails = (ids: string[]) => ids.map((id) => ({ id, code: vehicles.get(id) ?? id }))
+
+  useEffect(() => {
+    if (!proposal) return
+    proposalSection.current?.focus({ preventScroll: true })
+    proposalSection.current?.scrollIntoView({ block: 'nearest' })
+  }, [proposal])
+
+  function useRecommendation(row: (typeof recommendations.items)[number], key: string) {
+    setProposal({ key: `${run.version}-${key}`, version: run.version, prefill: {
+      sourceId: row.sourceHubId, destinationId: row.destinationHubId, vehicles: vehicleDetails(row.vehicleIds), plannedAt: row.departAt,
+    } })
+  }
+
+  function useSimulatedTransfer(row: SimulatedTransferOutcome) {
+    setProposal({ key: `${run.version}-${row.id}`, version: run.version, prefill: {
+      sourceId: row.pickupHubId, destinationId: row.returnHubId, vehicles: vehicleDetails([row.vehicleId]), plannedAt: row.at,
+    } })
+  }
   return <section id="results" className="rental-panel operator-panel scenario-panel" aria-labelledby="scenario-results-heading">
     <header className="scenario-heading"><div><h2 id="scenario-results-heading">Kết quả và điều chuyển</h2>
       <p className="operator-note">Tỷ lệ phục vụ tính theo chuyến thuê đã đến Hub đích trong kỳ.</p></div>
@@ -162,20 +188,41 @@ export function ScenarioReport({ snapshot, run, outdated }: { snapshot: Scenario
         </tr>)}</tbody>
       </table>
     </div>
+    {transferOutcomes.length > 0 && <div id="transfer-outcomes" className="scenario-table-scroll" tabIndex={0} role="region" aria-label="Kết quả điều chuyển mô phỏng">
+      <table className="scenario-table">
+        <caption>Kết quả điều chuyển mô phỏng</caption>
+        <thead><tr><th>Xe</th><th>Hub nguồn → Hub đích</th><th>Giờ đi</th><th>Kết quả</th><th>Vận hành</th></tr></thead>
+        <tbody>{transferOutcomes.map((row) => <tr key={row.id}>
+          <th scope="row">{vehicles.get(row.vehicleId) ?? row.vehicleId}</th>
+          <td>{hubs.get(row.pickupHubId)?.name} → {hubs.get(row.returnHubId)?.name}</td>
+          <td>{scenarioTime(row.at)}</td>
+          <td className={row.status === 'REJECTED' || row.status === 'WAITING' ? 'scenario-warning' : undefined}>
+            {transferStatuses[row.status]}{row.reason && <small>{row.reason}</small>}
+          </td>
+          <td>{!outdated && (row.status === 'ARRIVED' || row.status === 'IN_TRANSIT' || row.status === 'WAITING') &&
+            <button type="button" className="text-link" onClick={() => useSimulatedTransfer(row)}>Tạo đề xuất điều chuyển thật</button>}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
     <h3>Khuyến nghị sau kỳ</h3>
     {recommendations.items.length ? <div className="scenario-table-scroll" tabIndex={0} role="region" aria-label="Khuyến nghị điều chuyển">
       <table className="scenario-table">
         <thead><tr><th>Tuyến</th><th>Số xe</th><th>Giờ đi đề xuất</th><th>Lý do và tác động ước tính</th><th>Vận hành</th></tr></thead>
         <tbody>{recommendations.items.map((row) => <tr key={`${row.sourceHubId}:${row.destinationHubId}:${row.vehicleType}`}>
           <th scope="row">{hubs.get(row.sourceHubId)?.name} → {hubs.get(row.destinationHubId)?.name}</th>
-          <td>{row.vehicleIds.length}<small>{vehicleLabels[row.vehicleType]}</small></td>
+          <td>{row.vehicleIds.length}<small>{vehicleLabels[row.vehicleType]} · {vehicleDetails(row.vehicleIds).map(({ code }) => code).join(', ')}</small></td>
           <td>{scenarioTime(row.departAt)}<small>Khoảng {row.durationMinutes} phút</small></td>
           <td>{row.reason}<small>Sau các lượt đề xuất, Hub đích dự kiến có {row.availableAfter} xe đúng loại đủ điều kiện điều chuyển.</small></td>
-          <td>{!outdated && <Link className="text-link" to={`/operator/transfers?${new URLSearchParams({ sourceId: row.sourceHubId, destinationId: row.destinationHubId })}`}>Mở form điều chuyển thật</Link>}</td>
+          <td>{!outdated && <button type="button" className="text-link"
+            onClick={() => useRecommendation(row, `${row.sourceHubId}:${row.destinationHubId}:${row.vehicleType}`)}>Mở form điều chuyển thật</button>}</td>
         </tr>)}</tbody>
       </table>
     </div> : <p className="operator-note">{recommendations.emptyReason}</p>}
     <p className="operator-note">Điều chuyển thật cần xác nhận và kiểm tra lại tài nguyên hiện tại.</p>
-    <Link to="/operator/transfers?manual=1" className="button button-secondary">Tạo đề xuất điều chuyển thật</Link>
+    <button type="button" className="button button-secondary" onClick={() => setProposal({ key: 'manual' })}>Tạo đề xuất thủ công</button>
+    {proposal && <div tabIndex={-1} ref={proposalSection}>
+      <ManualTransferForm key={proposal.key} prefill={proposal.prefill}
+        outdated={Boolean(proposal.prefill && (outdated || proposal.version !== run.version))} />
+    </div>}
   </section>
 }

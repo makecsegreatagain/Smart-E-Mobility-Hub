@@ -17,12 +17,24 @@ const motorcycle: VehicleType = "ELECTRIC_MOTORCYCLE";
 
 async function fillFleet(database: Prisma.TransactionClient, hubId: string, prefix: string, fleetSize: number) {
   let missing = fleetSize - await database.vehicle.count({ where: { hubId } });
-  if (missing <= 0) return;
   const bays = await database.parkingBay.findMany({ where: { hubId, ...unheldParkingBay(new Date()) }, select: { id: true, code: true } });
   bays.sort((a, b) => Number(b.code.slice(1)) - Number(a.code.slice(1)) || a.code.localeCompare(b.code));
   const existingCodes = new Set((await database.vehicle.findMany({
     where: { code: { startsWith: `${prefix}-V` } }, select: { code: true },
   })).map(({ code }) => code));
+
+  const legacy = await database.vehicle.findMany({
+    where: { hubId, code: { in: [1, 2, 3, 4].map((number) => `${prefix}-V${number}`) },
+      parkingBayId: null, status: { in: ["AVAILABLE", "UNAVAILABLE"] },
+      bookings: { none: { status: "ACTIVE" } }, transfers: { none: { status: { in: ["APPROVED", "IN_PROGRESS"] } } } },
+    orderBy: { code: "asc" },
+  });
+  for (const vehicle of legacy) {
+    const bay = bays.shift();
+    if (!bay) break;
+    await database.vehicle.update({ where: { id: vehicle.id }, data: { parkingBayId: bay.id } });
+    await database.parkingBay.update({ where: { id: bay.id }, data: { status: "OCCUPIED" } });
+  }
 
   for (let number = 1; number <= fleetSize && bays.length && missing > 0; number++) {
     const code = `${prefix}-V${number}`;
@@ -48,12 +60,16 @@ async function fillSlots(database: Prisma.TransactionClient, hubId: string, pref
     const bay = await database.parkingBay.create({ data: { id: `${prefix}-${code}`, hubId, code }, select: { id: true } });
     bayIds.set(code, bay.id);
   }
+  const linkedBays = new Set(existing.filter(({ chargers }) => chargers.length).map(({ id }) => id));
   for (let number = 1; number <= slotCount && chargerCodes.size < slotCount; number++) {
     const code = `C${number}`;
-    const parkingBayId = bayIds.get(`P${number}`);
+    const preferredBay = bayIds.get(`P${number}`);
+    const parkingBayId = preferredBay && !linkedBays.has(preferredBay) ? preferredBay
+      : [...bayIds.values()].find((id) => !linkedBays.has(id));
     if (chargerCodes.has(code) || !parkingBayId) continue;
     await database.charger.create({ data: { id: `${prefix}-${code}`, hubId, code, parkingBayId, vehicleType: number % 2 ? bicycle : motorcycle } });
     chargerCodes.add(code);
+    linkedBays.add(parkingBayId);
   }
 }
 
@@ -83,7 +99,8 @@ async function sampleCommitments(database: Prisma.TransactionClient, userId: str
 }
 
 async function seed() {
-  await prisma.$transaction(async (database) => {
+  const warnings = await prisma.$transaction(async (database) => {
+    const warnings: string[] = [];
     const freshNetwork = await database.hub.count() === 0;
     let demoUserId = "";
     for (const person of people) {
@@ -91,17 +108,35 @@ async function seed() {
       if (person.role === "USER" && user.role === "USER") demoUserId = user.id;
     }
     for (const { site: _site, prefix, fleetSize, previousCoordinates, ...fields } of hubs) {
-      const hub = await database.hub.upsert({ where: { slug: fields.slug }, create: { id: fields.slug, ...fields }, update: {} });
-      if (hub.id !== fields.slug) continue;
+      const existing = await database.hub.findUnique({ where: { slug: fields.slug } });
+      if (!existing) {
+        const collision = await database.hub.findFirst({ where: { OR: [
+          { latitude: fields.latitude, longitude: fields.longitude }, { name: fields.name },
+        ] }, select: { slug: true } });
+        if (collision) throw new Error(`Hub ${fields.slug} conflicts with ${collision.slug}. Verify the location and reconcile its slug before seeding.`);
+      }
+      const hub = existing ?? await database.hub.create({ data: { id: fields.slug, ...fields } });
       if (previousCoordinates && hub.latitude === previousCoordinates[0] && hub.longitude === previousCoordinates[1]) {
         await database.hub.update({ where: { id: hub.id }, data: { latitude: fields.latitude, longitude: fields.longitude } });
+      } else if (hub.latitude !== fields.latitude || hub.longitude !== fields.longitude) {
+        warnings.push(`${hub.slug}: existing coordinates preserved. Review against the campus catalog.`);
       }
       await fillSlots(database, hub.id, prefix);
       await fillFleet(database, hub.id, prefix, fleetSize);
+      const { _count } = await database.hub.findUniqueOrThrow({
+        where: { id: hub.id }, select: { _count: { select: { vehicles: true, parkingBays: true, chargers: true } } },
+      });
+      if (_count.vehicles < 10 || _count.vehicles > 15 || _count.parkingBays !== slotCount || _count.chargers !== slotCount) {
+        warnings.push(`${hub.slug}: ${_count.vehicles} vehicles, ${_count.parkingBays} bays, ${_count.chargers} chargers. Review existing resources before resetting demo data.`);
+      }
     }
     // The initial commitments use real foreign keys and retain their original times on repeat runs.
     if (freshNetwork && demoUserId) await sampleCommitments(database, demoUserId);
+    const extraHubs = await database.hub.findMany({ where: { slug: { notIn: hubs.map(({ slug }) => slug) } }, select: { slug: true } });
+    for (const { slug } of extraHubs) warnings.push(`Extra Hub preserved: ${slug}`);
+    return warnings;
   }, { timeout: 20_000 });
+  for (const warning of warnings) console.warn(warning);
 }
 
 seed()

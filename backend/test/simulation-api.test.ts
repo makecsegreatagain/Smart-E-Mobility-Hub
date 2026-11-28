@@ -216,6 +216,10 @@ describe("Operator What-if API", () => {
     const snapshot = await takeSnapshot();
     const { settings, period } = await draftOf(snapshot.id, { horizonMinutes: 30 });
     await scenarioPost(snapshot.id, "run", { settings, demands: [demand(period.endsAt, "end")] }).expect(422);
+    const late = await scenarioPost(snapshot.id, "run", { settings, demands: [], transfers: [{
+      id: "late-transfer", at: period.endsAt, pickupHubId: "origin", returnHubId: "destination", vehicleId: "ev", durationMinutes: 5,
+    }] }).expect(422);
+    expect(late.body.error.message).toContain("Lượt điều chuyển late-transfer cần chỉnh sửa. Giờ đi nằm ngoài kỳ mô phỏng");
     await scenarioPost(snapshot.id, "run", { settings, demands: [], transfers: [{ id: "transfer-1", at: period.startsAt,
       pickupHubId: "origin", returnHubId: "destination", vehicleId: "missing", durationMinutes: 5 }] }).expect(422);
   });
@@ -228,8 +232,32 @@ describe("Operator What-if API", () => {
       id: "move-test", at: period.startsAt, pickupHubId: "origin", returnHubId: "destination", vehicleId: "ev", durationMinutes: 5,
     }] }).expect(200)).body.data;
     expect(run.totals.demands).toBe(0);
+    expect(run.transferOutcomes).toMatchObject([{ id: "move-test", status: "ARRIVED" }]);
     expect(run.events.map(({ type }) => type)).toEqual(["TRANSFER_DEPARTURE", "TRANSFER_ARRIVAL", "SIMULATION_END"]);
     expect(replayThrough(run, 0).inTransit).toMatchObject([{ id: "move-test", vehicleId: "ev", kind: "TRANSFER" }]);
+    expect(await databaseDigest()).toEqual(before);
+  });
+
+  it("completes a mixed run and explains refused transfers without changing their operational vehicles", async () => {
+    await prisma.vehicle.update({ where: { id: "motor" }, data: { batteryLevel: 18 } });
+    const snapshot = await takeSnapshot();
+    const { settings, period } = await draftOf(snapshot.id);
+    const start = period.startsAt + 60_000;
+    const move = { pickupHubId: "origin", returnHubId: "destination", vehicleId: "ev", at: start, durationMinutes: 5 };
+    const before = await databaseDigest();
+    const run: ScenarioResult = (await scenarioPost(snapshot.id, "run", {
+      settings, demands: [], transfers: [
+        { ...move, id: "first-leg" },
+        { ...move, id: "wrong-source", at: start + 6 * 60_000 },
+        { ...move, id: "low-battery", vehicleId: "motor", pickupHubId: "destination", returnHubId: "origin" },
+      ],
+    }).expect(200)).body.data;
+    expect(run.transferOutcomes).toMatchObject([
+      { id: "first-leg", status: "ARRIVED" },
+      { id: "low-battery", status: "REJECTED", reason: expect.stringContaining("Pin xe thấp") },
+      { id: "wrong-source", status: "REJECTED", reason: expect.stringContaining("Xe không ở Hub nguồn") },
+    ]);
+    expect(run.events.at(-1)?.type).toBe("SIMULATION_END");
     expect(await databaseDigest()).toEqual(before);
   });
 

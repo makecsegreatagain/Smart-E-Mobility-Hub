@@ -17,7 +17,8 @@ export type Transit = {
 export type ReplayState = { hubs: Resources[]; inTransit: Transit[] }
 export type ScenarioSnapshot = SimulationSnapshot & {
   hubs: ScenarioHub[]; resources: ReplayState
-  vehicles: { id: string; code: string; hubId: string; type: VehicleType; status: string }[]
+  vehicles: { id: string; code: string; hubId: string; type: VehicleType; status: string; batteryLevel: number }[]
+  transferMinimumBattery: number
   commitments: { parking: number; charging: number }
 }
 export type ScenarioSettings = {
@@ -30,6 +31,10 @@ export type ExistingDemand = Movement & {
   status: 'ACTIVE' | 'CONFIRMED'; vehicleId: string; vehicleCode?: string
 }
 export type SimulatedTransfer = Movement & { vehicleId: string }
+export type SimulatedTransferOutcome = SimulatedTransfer & {
+  status: 'NOT_STARTED' | 'IN_TRANSIT' | 'ARRIVED' | 'WAITING' | 'REJECTED'
+  reason?: string
+}
 export type ScenarioDraft = {
   settings: ScenarioSettings; period: Period; demands: Demand[]; existing: ExistingDemand[]
   source: 'HISTORICAL_PROFILE' | 'SYNTHETIC'; historicalSamples: number; capped: boolean
@@ -44,6 +49,7 @@ export type ScenarioEvent = {
 }
 export type ScenarioResult = {
   snapshotId: string; version: string; seed: number; period: Period; initial: ReplayState; events: ScenarioEvent[]
+  transferOutcomes: SimulatedTransferOutcome[]
   totals: { demands: number; existing: number; generated: number; manual: number; successful: number; rejected: number; inTransit: number; serviceRate: number | null; incidents: number }
   hubs: (Resources & { initialVehicles: number; departures: number; arrivals: number; rejected: number; unmet: number })[]
   recommendations: {

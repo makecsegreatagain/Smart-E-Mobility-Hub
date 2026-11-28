@@ -12,6 +12,8 @@ npm run dev
 
 Mở [ứng dụng](http://127.0.0.1:5173). Backend dùng cổng `3000` và frontend chuyển tiếp yêu cầu `/api` đến backend. Lệnh `db:setup` tạo Prisma Client, áp dụng migration và chèn các bản ghi mẫu còn thiếu vào SQLite tại `database/prisma/dev.db`. Lượt chạy tiếp theo giữ các bản ghi và cấu hình đã có. Trên database có dữ liệu, có thể dùng `npm run db:generate` và `npm run db:migrate` nếu chỉ cần áp dụng migration.
 
+Khi nâng cấp từ bộ seed cũ, dừng tiến trình đang chạy rồi dùng `npm run db:setup` và `npm run dev` trong cùng terminal. Kiểm tra `DATABASE_URL` nếu các terminal dùng nhiều SQLite khác nhau. Seed đối chiếu Hub theo slug, bổ sung tài nguyên và giữ ID cùng các cam kết hiện có. Nếu seed báo Hub trùng tên hoặc tọa độ dưới slug khác, xác nhận vị trí rồi đối chiếu slug của bản ghi cũ, giữ nguyên ID để bảo toàn quan hệ. Số lượng hoặc tọa độ đã được chỉnh trên dữ liệu vận hành có thể cần rà soát theo [danh mục Hub](docs/architecture/vnu-hub-locations.md). Có thể dùng SQLite demo mới theo hướng dẫn dưới đây để thử bộ cấu hình gốc.
+
 Để thử toàn bộ luồng trên dữ liệu riêng, đặt một đường dẫn SQLite tuyệt đối trong cùng cửa sổ terminal rồi dùng cửa sổ đó để khởi tạo, cấp Operator và chạy ứng dụng.
 
 ```bash
@@ -133,7 +135,7 @@ Tra cứu công khai dùng danh mục và tọa độ Hub hiện có trong SQLit
 
 Hành trình kiểm tra Hub nhận xe có dịch vụ thuê mở và xe khả dụng, rồi tìm Hub trả khác Hub nhận có dịch vụ đỗ mở và còn chỗ. Kết quả ưu tiên tổng thời gian ước tính, sau đó ưu tiên quãng đi bộ ngắn và pin cao. Tốc độ tạm tính là 4,5 km/h khi đi bộ, 18 km/h cho xe đạp điện và 25 km/h cho xe máy điện. Tầm hoạt động giả định khi đầy pin lần lượt là 30 km và 60 km, với 10 điểm phần trăm pin dự phòng. Đây là ước tính từ khoảng cách đường chim bay và trạng thái tài nguyên tại thời điểm truy vấn.
 
-Frontend dùng Leaflet với nền OpenStreetMap có ghi công. Đặt `VITE_OSM_TILE_URL=off` khi cần chạy ngoại tuyến, hoặc đặt URL tile tương thích trước khi khởi động Vite hay build. Khi nền bản đồ lỗi, các điểm Hub và sơ đồ nét đứt vẫn hiển thị. [Chính sách tile OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/)
+Frontend dùng Leaflet với nền OpenStreetMap có ghi công. Khi mất kết nối tới máy chủ tile, ứng dụng tự hiển thị bản đồ đường và hồ ĐHQG-HCM từ dữ liệu OpenStreetMap đi kèm. Nút **Tải lại nền** thử kết nối lại. Đặt `VITE_OSM_TILE_URL=off` để dùng nền ĐHQG-HCM ngay khi demo ngoại tuyến, hoặc đặt URL tile tương thích trước khi khởi động Vite hay build. [Chính sách tile OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/)
 
 MVP dùng gợi ý cục bộ vì Nominatim công cộng không hỗ trợ autocomplete. Ba chặng trên bản đồ là sơ đồ đường chim bay. Chiều dài và hướng đi trên đường giao thông cần dữ liệu định tuyến theo từng phương thức di chuyển. [Chính sách Nominatim](https://operations.osmfoundation.org/policies/nominatim/) · [Hồ sơ định tuyến OSRM](https://project-osrm.org/docs/v6.0.0/api/profiles.html)
 

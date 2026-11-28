@@ -133,7 +133,7 @@ export function ScenarioWorkspace() {
       {!session && error && <p className="account-feedback account-feedback-error" role="alert">{error}</p>}
     </section>
     {session && <ScenarioEditor key={session.snapshot.id} {...session} busy={pending !== null}
-      generating={pending === 'generate'} running={pending === 'run'} error={error} outdated={outdated}
+      generating={pending === 'generate'} running={pending === 'run'} error={error} outdated={outdated} transferOutcomes={result?.run.transferOutcomes ?? []}
       onEdit={edit} onGenerate={regenerate} onRestore={() => setSession({ ...session, draft: session.initialDraft,
         demands: session.initialDraft.demands, transfers: [], revision: session.revision + 1 })}
       onRun={() => void run()} hasResult={result !== null} />}

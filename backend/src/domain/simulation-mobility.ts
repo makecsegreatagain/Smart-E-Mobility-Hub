@@ -473,13 +473,18 @@ export function simulateMobility(
     const destination = hubs.get(move.returnHubId);
     const vehicle = vehicles.get(move.vehicleId);
     const details = movementDetails(move, move.at);
-    if (!vehicle || vehicle.hubId !== source?.id || !dispatchable(vehicle) || !canLeaveSource(vehicle, state)
-      || vehicle.batteryLevel < minimumTransferBattery || !source || !destination
-      || !acceptsNewCommitment(source.rentalStatus) || !acceptsNewCommitment(destination.rentalStatus)) {
-      emit({ ...details, hubId: move.pickupHubId, type: "VEHICLE_UNAVAILABLE", severity: "WARNING", result: "REJECTED",
-        description: "Xe hoặc dịch vụ không đáp ứng điều kiện điều chuyển." });
+    function reject(hubId: string, description: string) {
+      emit({ ...details, hubId, type: "VEHICLE_UNAVAILABLE", severity: "WARNING", result: "REJECTED", description });
+    }
+    if (!source || !destination) return reject(move.pickupHubId, "Hub nguồn hoặc Hub đích không có trong snapshot.");
+    if (!acceptsNewCommitment(source.rentalStatus)) return reject(source.id, "Dịch vụ thuê tại Hub nguồn không tiếp nhận điều chuyển.");
+    if (!acceptsNewCommitment(destination.rentalStatus)) return reject(destination.id, "Dịch vụ thuê tại Hub đích không tiếp nhận điều chuyển.");
+    if (!vehicle || vehicle.hubId !== source.id) return reject(source.id, "Xe không ở Hub nguồn vào giờ điều chuyển.");
+    if (!dispatchable(vehicle) || !canLeaveSource(vehicle, state)) {
+      reject(source.id, "Xe đang được sử dụng, bị giữ cho cam kết khác hoặc không thể rời chỗ đỗ vào giờ điều chuyển.");
       return;
     }
+    if (vehicle.batteryLevel < minimumTransferBattery) return reject(source.id, `Pin xe thấp hơn mức điều chuyển tối thiểu ${minimumTransferBattery}%.`);
     const bay = acceptsNewCommitment(destination.parkingStatus) && [...bays.values()]
       .find((row) => row.hubId === destination.id && vacant(row, move.at));
     if (!bay) {

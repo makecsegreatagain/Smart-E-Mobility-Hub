@@ -11,7 +11,9 @@ import {
 import { recommendSimulationTransfers } from "../domain/simulation-rebalancing.js";
 import {
   SimulationInfeasibleError, type SimulationPlayback, type SimulationScenario, type SimulationSnapshot,
+  type ScenarioTransfer,
 } from "../domain/simulation-types.js";
+import { minimumTransferBattery } from "../domain/vehicle-redistribution.js";
 import { isPoint } from "../domain/geography.js";
 import { HttpError } from "../http/errors.js";
 import type { SimulationRepository } from "../repositories/simulation-repository.js";
@@ -28,11 +30,18 @@ interface CachedSnapshot {
 
 function summary({ id, snapshot }: CachedSnapshot) {
   const { hubs, capturedAt, vehicles, bays, chargers, bookings, reservations, transfers, history } = snapshot;
+  const resources = snapshotResources(snapshot);
+  const moving = new Set(resources.inTransit.map(({ vehicleId }) => vehicleId));
+  const held = new Set([...bookings, ...transfers].map(({ vehicleId }) => vehicleId));
   return {
     id, capturedAt: new Date(capturedAt).toISOString(), staleAt: new Date(capturedAt + freshnessMs).toISOString(),
     hubs: hubs.map(({ chargingMaxWatts: _chargingMaxWatts, ...hub }) => hub),
-    resources: snapshotResources(snapshot),
-    vehicles: vehicles.map(({ id, code, hubId, type, status }) => ({ id, code, hubId, type, status })),
+    resources,
+    vehicles: vehicles.map(({ id, code, hubId, type, status, batteryLevel }) => ({
+      id, code, hubId, type, batteryLevel,
+      status: moving.has(id) ? "IN_USE" : status === "AVAILABLE" && held.has(id) ? "RESERVED" : status,
+    })),
+    transferMinimumBattery: minimumTransferBattery,
     commitments: {
       parking: reservations.filter(({ kind }) => kind === "PARKING").length,
       charging: reservations.filter(({ kind }) => kind === "CHARGING").length,
@@ -46,6 +55,26 @@ function summary({ id, snapshot }: CachedSnapshot) {
   };
 }
 
+type TransferOutcome = ScenarioTransfer & {
+  status: "NOT_STARTED" | "IN_TRANSIT" | "ARRIVED" | "WAITING" | "REJECTED";
+  reason?: string;
+};
+
+function describeTransferOutcomes(transfers: ScenarioTransfer[], events: SimulationPlayback["events"]) {
+  const outcomes = new Map<string, TransferOutcome>(transfers.map((move) => [move.id, { ...move, status: "NOT_STARTED" }]));
+  for (const event of events) {
+    const outcome = event.demandId ? outcomes.get(event.demandId) : undefined;
+    if (!outcome) continue;
+    if (event.type === "TRANSFER_DEPARTURE") outcome.status = "IN_TRANSIT";
+    else if (event.type === "TRANSFER_ARRIVAL") outcome.status = "ARRIVED";
+    else if (event.result === "WAITING" || event.result === "REJECTED") {
+      outcome.status = event.result;
+      outcome.reason = event.description;
+    }
+  }
+  return [...outcomes.values()];
+}
+
 function runScenario(item: CachedSnapshot, input: EditedScenario) {
   const { snapshot, id } = item;
   const period = scenarioPeriod(snapshot, input.settings);
@@ -56,10 +85,15 @@ function runScenario(item: CachedSnapshot, input: EditedScenario) {
     ...snapshot.transfers.flatMap(({ id }) => id ? [id] : []),
   ]);
   for (const row of [...input.demands, ...input.transfers]) {
-    if (ids.has(row.id) || row.pickupHubId === row.returnHubId || !hubs.has(row.pickupHubId) || !hubs.has(row.returnHubId)
-      || row.at < period.startsAt || row.at >= period.endsAt || ("vehicleId" in row && !vehicles.has(row.vehicleId))) {
-      throw new HttpError(422, "SCENARIO_INVALID_DEMAND", `Kiểm tra mã, Hub, xe và thời điểm xuất phát của ${row.id}.`);
-    }
+    const transfer = "vehicleId" in row;
+    const label = transfer ? "điều chuyển" : "nhu cầu";
+    let issue: string | undefined;
+    if (ids.has(row.id)) issue = "Mã lượt bị trùng.";
+    else if (row.pickupHubId === row.returnHubId) issue = "Hub nguồn và Hub đích phải khác nhau.";
+    else if (!hubs.has(row.pickupHubId) || !hubs.has(row.returnHubId)) issue = "Hub không có tọa độ hợp lệ trong snapshot.";
+    else if (row.at < period.startsAt || row.at >= period.endsAt) issue = "Giờ đi nằm ngoài kỳ mô phỏng. Chỉnh giờ đi hoặc tăng thời lượng kỳ.";
+    else if (transfer && !vehicles.has(row.vehicleId)) issue = "Xe được chọn không có trong snapshot.";
+    if (issue) throw new HttpError(422, "SCENARIO_INVALID_DEMAND", `Lượt ${label} ${row.id} cần chỉnh sửa. ${issue}`);
     ids.add(row.id);
   }
   const approved = structuredClone(input);
@@ -81,6 +115,7 @@ function runScenario(item: CachedSnapshot, input: EditedScenario) {
     return {
       snapshotId: id, version, seed: approved.settings.seed, period,
       initial: playback.initial, events: playback.events,
+      transferOutcomes: describeTransferOutcomes(approved.transfers, playback.events),
       ...summarizeRun(playback, [...existing, ...approved.demands]),
       recommendations: recommendSimulationTransfers(snapshot, playback, period.endsAt),
     };
