@@ -13,51 +13,87 @@
 
 Tuyến hành trình là ước tính theo đường chim bay. Tiền thuê, thanh toán và vận hành bộ sạc được mô phỏng để phục vụ demo. What-if chạy trên snapshot trong bộ nhớ. Khi muốn áp dụng khuyến nghị, Operator kiểm tra tài nguyên hiện tại và xác nhận đề xuất qua quy trình điều chuyển riêng.
 
-## Chạy nhanh trên macOS
+## Chạy nhanh trên Windows và macOS
 
-Cần **Node.js 22.x từ 22.12.0** và npm đi kèm. Chrome chỉ cần khi chạy kiểm thử trình duyệt.
+Mở **PowerShell** trên Windows hoặc **Terminal (zsh)** trên macOS. Cài **Node.js 22.x từ 22.12.0** cùng npm đi kèm. Cần Git nếu tải dự án bằng `git clone`. Dự án dùng SQLite nên không cần cài máy chủ cơ sở dữ liệu riêng.
 
-Nếu chưa có mã nguồn cục bộ, dùng lệnh sau để lấy nhánh phát triển.
+### 1. Lấy mã nguồn
 
-~~~bash
+Nếu đã có mã nguồn, mở thư mục gốc chứa `package.json` và chuyển sang bước 2. Nếu chưa, chạy hai lệnh sau để lấy nhánh phát triển.
+
+~~~sh
 git clone --branch wyghost https://github.com/makecsegreatagain/Smart-E-Mobility-Hub.git
 cd Smart-E-Mobility-Hub
 ~~~
 
-Chạy ba lệnh sau ở thư mục gốc của dự án.
+### 2. Cài đặt và khởi động
 
-~~~bash
+Chạy lần lượt các lệnh dưới đây từ thư mục gốc trên cả hai hệ điều hành. Nếu PowerShell báo chặn `npm.ps1`, thay `npm` bằng `npm.cmd` trong các lệnh, ví dụ `npm.cmd run dev`.
+
+> Nếu đã có dữ liệu cần giữ riêng, xem mục **Tùy chọn dùng SQLite riêng cho buổi demo** bên dưới trước khi chạy `npm run db:setup`.
+
+~~~sh
+node --version
+npm --version
 npm ci
 npm run db:setup
 npm run dev
 ~~~
 
-Mở [ứng dụng](http://127.0.0.1:5173). Express nghe ở cổng 3000 theo mặc định, còn Vite chuyển tiếp yêu cầu `/api` đến Express trên cùng máy. Lệnh `db:setup` tạo Prisma Client, áp dụng migrations và nạp dữ liệu mẫu vào `database/prisma/dev.db` theo mặc định.
+Mở [ứng dụng](http://127.0.0.1:5173) và kiểm tra [danh sách Hub](http://127.0.0.1:5173/api/hubs). Trên database mới, bạn sẽ thấy 10 Hub. Vite chuyển tiếp các yêu cầu `/api` đến Express ở cổng 3000.
 
-Để demo với một SQLite riêng, chạy đoạn lệnh dưới đây thay cho bước `npm run db:setup` mặc định. Sau đó cấp Operator và chạy `npm run dev` trong cùng terminal.
+Nhấn **Ctrl+C** để dừng. Những lần sau, nếu mã nguồn và cấu hình không đổi, chỉ cần chạy `npm run dev`.
 
-~~~bash
-mobility_demo_dir=$(mktemp -d "${TMPDIR:-/tmp}/smart-mobility-demo.XXXXXX")
-export DATABASE_URL="file:$mobility_demo_dir/demo.db"
-npm run db:setup
+### 3. Tạo tài khoản demo
+
+**User** đăng ký tại [Đăng ký](http://127.0.0.1:5173/register), sau đó [đăng nhập](http://127.0.0.1:5173/login).
+
+**Operator** cần được cấp mật khẩu lần đầu sau khi khởi tạo database. Mở thêm một cửa sổ terminal tại thư mục gốc, chạy **một** đoạn lệnh phù hợp bên dưới rồi nhập mật khẩu từ 8 đến 128 ký tự khi được hỏi. Nếu dùng SQLite riêng, đặt cùng `DATABASE_URL` trong cửa sổ này trước khi cấp tài khoản.
+
+**Windows · PowerShell**
+
+~~~powershell
+try {
+    $secret = Read-Host 'Mật khẩu Operator' -AsSecureString
+    $env:OPERATOR_EMAIL = 'operator@example.test'
+    $env:OPERATOR_DISPLAY_NAME = 'Điều phối viên'
+    $env:OPERATOR_PASSWORD = [System.Net.NetworkCredential]::new('', $secret).Password
+    npm.cmd run operator:create
+} finally {
+    $env:OPERATOR_PASSWORD = $null
+    $env:OPERATOR_EMAIL = $null
+    $env:OPERATOR_DISPLAY_NAME = $null
+    if ($secret) { $secret.Dispose() }
+}
 ~~~
 
-### Tài khoản demo
+**macOS · Terminal (zsh)**
 
-- **User** đăng ký tại `/register`, sau đó đăng nhập tại `/login`.
-- **Operator** được cấp từ terminal sau khi khởi tạo database. Chọn email và tên hiển thị phù hợp, rồi nhập mật khẩu khi được nhắc.
-
-~~~bash
-printf 'Mật khẩu Operator: '
-IFS= read -rs operator_password
-printf '\n'
-OPERATOR_EMAIL='operator@example.test' \
-OPERATOR_DISPLAY_NAME='Điều phối viên' \
-OPERATOR_PASSWORD="$operator_password" npm run operator:create
-unset operator_password
+~~~zsh
+(
+  printf 'Mật khẩu Operator: '
+  IFS= read -rs operator_password
+  printf '\n'
+  OPERATOR_EMAIL='operator@example.test' \
+  OPERATOR_DISPLAY_NAME='Điều phối viên' \
+  OPERATOR_PASSWORD="$operator_password" npm run operator:create
+)
 ~~~
 
-Đăng nhập tài khoản vừa cấp tại `/login`, sau đó mở **Vận hành**. Khi dùng SQLite riêng, chạy lệnh cấp tài khoản với cùng `DATABASE_URL` của ứng dụng.
+Khi thấy `Đã cấp tài khoản Operator.`, đăng nhập bằng `operator@example.test` và mật khẩu vừa nhập, rồi mở **Vận hành**. Lệnh trên không đặt lại mật khẩu của tài khoản đã được cấp.
+
+### Tùy chọn dùng SQLite riêng cho buổi demo
+
+`npm run db:setup` tạo Prisma Client, áp dụng migrations và nạp dữ liệu mẫu vào `database/prisma/dev.db` theo mặc định. Để giữ nguyên dữ liệu này, đặt biến dưới đây **trước khi chạy** `npm run db:setup` ở bước 2. Các lệnh tiếp theo trong cùng cửa sổ sẽ dùng `database/prisma/demo.db`.
+
+| Môi trường | Lệnh chạy tại thư mục gốc |
+| --- | --- |
+| Windows · PowerShell | `$env:DATABASE_URL = "file:$PWD/database/prisma/demo.db"` |
+| macOS · Terminal | `export DATABASE_URL="file:$PWD/database/prisma/demo.db"` |
+
+Khi mở cửa sổ mới, đặt lại biến nếu muốn tiếp tục dùng `demo.db`. Đóng cửa sổ không xóa dữ liệu đã lưu.
+
+## Sử dụng ứng dụng
 
 ### Đường dẫn chính
 
@@ -86,13 +122,21 @@ unset operator_password
 | `npm run test:e2e` | Chạy ba kịch bản Chrome sau khi build, gồm luồng User, tích hợp giao diện và What-if. |
 | `npm start` | Chạy backend đã biên dịch và Vite Preview tại `http://127.0.0.1:4173` sau khi build. |
 
-Kiểm thử E2E khởi động ứng dụng trên các cổng riêng và tạo SQLite tạm từ migrations và seed. Nếu Chrome nằm ngoài vị trí cài mặc định, đặt `CHROME_PATH` thành đường dẫn tệp thực thi. Dừng phiên `npm run dev` trước khi chạy `npm start` trên cùng cổng backend mặc định.
+Dừng `npm run dev` trước khi chạy `npm start` để tránh trùng cổng backend. Chỉ kiểm thử E2E cần Google Chrome. Bộ kiểm thử này khởi động ứng dụng trên các cổng riêng và tạo SQLite tạm.
+
+- **macOS** dùng Chrome trong `/Applications` theo mặc định. Nếu cài ở nơi khác, đặt `CHROME_PATH` trỏ đến tệp thực thi.
+- **Windows** đặt đường dẫn Chrome trong PowerShell trước khi chạy E2E, ví dụ `$env:CHROME_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'`. [Script E2E](tests/browser-support.mjs) gọi trực tiếp `npm` nên có thể báo `spawnSync npm ENOENT` nếu máy chỉ có `npm.cmd`. Khi đó, bạn vẫn có thể chạy `npm.cmd test` để kiểm tra backend và API trên Windows. Lệnh này không bao gồm kiểm thử trình duyệt.
 
 ### Xử lý lỗi khi chạy cục bộ
 
-- **Cổng 5173 hoặc 3000 đã được sử dụng.** Dừng phiên ứng dụng cũ bằng `Ctrl+C` trong terminal đã khởi chạy. Có thể kiểm tra tiến trình với `lsof -nP -iTCP:5173 -sTCP:LISTEN` hoặc thay `5173` bằng `3000`.
+- **Cổng 5173 hoặc 3000 đã được sử dụng.** Kiểm tra cổng theo bảng dưới đây và dừng phiên ứng dụng cũ bằng `Ctrl+C` trong cửa sổ đã khởi chạy.
 - **Frontend chạy nhưng không có dữ liệu.** Mở [API health](http://127.0.0.1:5173/api/health), kiểm tra `DATABASE_URL` và khởi tạo database nếu cần.
-- **Không tải được nền bản đồ trực tuyến.** Leaflet có thể dùng dữ liệu đường và hồ của khu ĐHQG-HCM đi kèm. Khi demo ngoại tuyến, chạy `VITE_OSM_TILE_URL=off npm run dev`.
+- **Không tải được nền bản đồ trực tuyến.** Ứng dụng có sẵn dữ liệu đường và hồ của khu ĐHQG-HCM. Để chủ động dùng nền này khi demo, dừng ứng dụng rồi chạy lệnh ở cột cuối.
+
+| Môi trường | Kiểm tra cổng | Chạy với bản đồ ngoại tuyến |
+| --- | --- | --- |
+| Windows · PowerShell | `Get-NetTCPConnection -State Listen -LocalPort 5173,3000` | `$env:VITE_OSM_TILE_URL = 'off'` rồi `npm.cmd run dev` |
+| macOS · Terminal | `lsof -nP -iTCP:5173,3000 -sTCP:LISTEN` | `VITE_OSM_TILE_URL=off npm run dev` |
 
 ## Kiến trúc và tài liệu
 
